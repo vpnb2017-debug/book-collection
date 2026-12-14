@@ -1,5 +1,19 @@
 # Histórico de Versões — BookCollection
 
+## v9 (2026-12-14)
+### Novas Funcionalidades
+- Botão Escolher capa com pesquisa automática pelo título/autor e grelha de capas Google Books/Open Library.
+- Selecionar uma capa de um livro existente guarda imediatamente apenas o URL e agenda a sincronização automática.
+- Pesquisa ajustável por título, autor ou ISBN e identificação da edição/fonte junto das imagens.
+
+### Correções
+- A escolha de capa preserva os outros dados já guardados do livro e remove a imagem Base64 anterior.
+- Resultados de pesquisas fechadas/anteriores são ignorados; imagens indisponíveis não podem ser selecionadas.
+- Nos livros novos, a capa selecionada é aplicada ao formulário e gravada com o livro.
+
+### Ficheiros Criados / Modificados
+- Modificado: `index.html`, `js/app.js`, `js/services/bookLookupService.js`, `css/styles.css`, `sw.js`, `tests/cover.test.mjs`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v8 (2026-12-14)
 ### Novas Funcionalidades
 - Campo identificado como URL da imagem da capa, com instruções para copiar o endereço da Wook ou de outro site.
