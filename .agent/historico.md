@@ -1,5 +1,16 @@
 # Histórico de Versões — BookCollection
 
+## v7 (2026-12-14)
+### Novas Funcionalidades
+- Ecrã de arranque que aguarda a sincronização inicial antes de mostrar e permitir editar a biblioteca.
+
+### Correções
+- Removido o atraso de 800 ms da sincronização inicial e a apresentação prematura de dados locais.
+- Sem configuração, sem ligação ou com falha de sincronização, a app abre com os dados locais; mantém as novas tentativas automáticas.
+
+### Ficheiros Criados / Modificados
+- Modificado: `index.html`, `js/app.js`, `css/styles.css`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v6 (2026-12-14)
 ### Novas Funcionalidades
 - Sincronização automática após adicionar, editar, eliminar livros, guardar lotes e criar estantes.

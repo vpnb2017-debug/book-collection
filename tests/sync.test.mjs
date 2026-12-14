@@ -17,7 +17,7 @@ function client(local = library(), remote = library()) {
     local, remote, writes: [], reads: 0, state: {}, navigator: { onLine: true },
     localStorage: { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) },
     $: (id) => { if (!elements.has(id)) elements.set(id, {}); return elements.get(id); },
-    APP_VERSION: 'v6', Date, Object, JSON, setTimeout, clearTimeout,
+    APP_VERSION: 'v7', Date, Object, JSON, setTimeout, clearTimeout,
     renderShelfSelects() {}, renderLibrary() {}, renderStats() {}, showToast() {},
     async setMeta() {},
     async getAllBooks() { return context.local.books; },
@@ -114,4 +114,69 @@ test('backup truncado é descarregado por inteiro', async () => {
     assert.deepEqual(await pullFromGist({ token: 'test', gistId: 'shared' }), complete);
     assert.equal(count, 2);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+function startupClient(local, remote) {
+  const c = client(local, remote);
+  c.initTheme = () => {};
+  c.bindEvents = () => { c.bound = true; };
+  c.loadSettingsUI = async () => {};
+  c.window = { addEventListener() {} };
+  c.document = { addEventListener() {} };
+  c.setInterval = () => {};
+  c.$('appShell').inert = true;
+  c.$('appShell').removeAttribute = () => {};
+  c.$('startupStatus').hidden = false;
+  c.renderLibrary = () => { c.displayed = structuredClone(c.state.books); };
+  vm.runInContext(app.slice(app.indexOf('async function init()'), app.lastIndexOf('\ninit();')), c);
+  return c;
+}
+
+test('arranque aguarda o Gist antes de mostrar dados ou permitir edição', async () => {
+  const c = startupClient(library(), library([book('remote', 1)]));
+  let release;
+  const pull = c.pullFromGist;
+  c.pullFromGist = async () => {
+    await new Promise((resolve) => { release = resolve; });
+    return pull();
+  };
+  const opening = c.init();
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(c.displayed, undefined);
+  assert.equal(c.bound, undefined);
+  assert.equal(c.$('appShell').inert, true);
+  assert.equal(c.$('startupStatus').hidden, false);
+  release();
+  await opening;
+  assert.equal(c.displayed[0].id, 'remote');
+  assert.equal(c.bound, true);
+  assert.equal(c.$('appShell').inert, false);
+  assert.equal(c.$('startupStatus').hidden, true);
+});
+
+test('arranque offline abre a biblioteca local sem tentar rede', async () => {
+  const c = startupClient(library([book('local', 1)]), library());
+  c.navigator.onLine = false;
+  await c.init();
+  assert.equal(c.reads, 0);
+  assert.equal(c.displayed[0].id, 'local');
+  assert.equal(c.$('appShell').inert, false);
+});
+
+test('falha no Gist durante o arranque permite usar os dados locais', async () => {
+  const c = startupClient(library([book('local', 1)]), library());
+  c.pullFromGist = async () => { throw new Error('network'); };
+  await c.init();
+  assert.equal(c.displayed[0].id, 'local');
+  assert.match(c.$('lastSyncInfo').textContent, /pendente/);
+  assert.equal(c.$('startupStatus').hidden, true);
+});
+
+test('arranque sem configuração abre localmente sem pedidos ao Gist', async () => {
+  const c = startupClient(library([book('local', 1)]), library());
+  c.localStorage.setItem('bookcollection_gist_token', '');
+  await c.init();
+  assert.equal(c.reads, 0);
+  assert.equal(c.displayed[0].id, 'local');
+  assert.equal(c.$('appShell').inert, false);
 });

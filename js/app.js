@@ -10,12 +10,12 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v6';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v6';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v6';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v6';
+} from './services/dbService.js?v=v7';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v7';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v7';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v7';
 
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -597,7 +597,7 @@ function scheduleSync() {
   syncTimer = setTimeout(() => { void synchronizeLibrary(); }, 800);
 }
 
-async function synchronizeLibrary({ create = false, notify = false } = {}) {
+async function synchronizeLibrary({ create = false, notify = false, render = true } = {}) {
   if (syncRunning) {
     syncRequested = true;
     return syncRunning;
@@ -637,11 +637,13 @@ async function synchronizeLibrary({ create = false, notify = false } = {}) {
           $('cfgGistId').value = gistId;
           await setMeta('gistId', gistId);
         }
-        state.books = await getAllBooks();
-        state.shelves = await getAllShelves();
-        renderShelfSelects();
-        renderLibrary();
-        if (state.currentView === 'stats') renderStats();
+        if (render) {
+          state.books = await getAllBooks();
+          state.shelves = await getAllShelves();
+          renderShelfSelects();
+          renderLibrary();
+          if (state.currentView === 'stats') renderStats();
+        }
         await setMeta('gistId', gistId);
         await setMeta('lastSyncAt', Date.now());
       } while (syncRequested && navigator.onLine);
@@ -783,12 +785,20 @@ function bindEvents() {
 
 async function init() {
   initTheme();
-  bindEvents();
-  state.shelves = await getAllShelves();
-  state.books = await getAllBooks();
-  renderShelfSelects();
-  renderLibrary();
-  await loadSettingsUI();
+  try {
+    await loadSettingsUI();
+    $('startupStatus').textContent = 'A sincronizar a biblioteca…';
+    await synchronizeLibrary({ render: false });
+    state.shelves = await getAllShelves();
+    state.books = await getAllBooks();
+    renderShelfSelects();
+    renderLibrary();
+    bindEvents();
+  } finally {
+    $('appShell').inert = false;
+    $('appShell').removeAttribute('aria-busy');
+    $('startupStatus').hidden = true;
+  }
   window.addEventListener('bookcollection-change', scheduleSync);
   window.addEventListener('online', scheduleSync);
   window.addEventListener('offline', () => {
@@ -801,7 +811,6 @@ async function init() {
     if (event.key?.startsWith('bookcollection_gist_')) scheduleSync();
   });
   setInterval(() => { if (!document.hidden) scheduleSync(); }, 30000);
-  scheduleSync();
 }
 
 init();

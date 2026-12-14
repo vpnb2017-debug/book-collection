@@ -856,3 +856,23 @@ button, .file-btn {
 .hidden {
   display: none !important;
 }
+
+.startup-status {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+}
+
+.startup-status[hidden] {
+  display: none;
+}
+
+.app-shell[aria-busy="true"] {
+  visibility: hidden;
+}
