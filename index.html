@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#1e293b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>BookCollection v2</title>
+  <title>BookCollection v3</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./css/styles.css?v=v2" />
+  <link rel="stylesheet" href="./css/styles.css?v=v3" />
   <script>
     (function () {
-      const app_v = 'v2';
+      const app_v = 'v3';
       const stored_v = localStorage.getItem('bookcollection_app_v');
       if (stored_v && stored_v !== app_v) {
         localStorage.setItem('bookcollection_app_v', app_v);
@@ -34,7 +34,7 @@
         <img src="./icons/icon.svg" alt="BookCollection" class="brand-logo" />
         <div>
           <h1>BookCollection</h1>
-          <span class="version-pill" id="appVersionBadge">v2</span>
+          <span class="version-pill" id="appVersionBadge">v3</span>
         </div>
       </div>
 
@@ -394,7 +394,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=v2"></script>
+  <script type="module" src="./js/app.js?v=v3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

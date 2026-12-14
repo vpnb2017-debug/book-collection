@@ -1,5 +1,15 @@
 # Histórico de Versões — BookCollection
 
+## v3 (2026-12-14)
+### Novas Funcionalidades
+- Fallback automático entre modelos Gemini (`gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash-lite`) quando ocorre sobrecarga temporária (`503` / `429` / `high demand`).
+
+### Correções
+- Evitada a falha imediata de leitura de lombadas em picos de procura no modelo principal do Gemini.
+
+### Ficheiros Criados / Modificados
+- Modificado: `js/services/aiVisionService.js`, `js/app.js`, `index.html`, `sw.js`, `.agent/historico.md`
+
 ## v2 (2026-12-14)
 ### Novas Funcionalidades
 - Criação da PWA **BookCollection** responsiva (mobile-first e desktop) com ES Modules nativos e CSS Vanilla.

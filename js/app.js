@@ -9,12 +9,12 @@ import {
   setMeta,
   exportDatabase,
   importDatabase
-} from './services/dbService.js?v=v2';
-import { compressImageToBase64, analyzeSpinesImage } from './services/aiVisionService.js?v=v2';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v2';
-import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v2';
+} from './services/dbService.js?v=v3';
+import { compressImageToBase64, analyzeSpinesImage } from './services/aiVisionService.js?v=v3';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v3';
+import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v3';
 
-const APP_VERSION = 'v2';
+const APP_VERSION = 'v3';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',

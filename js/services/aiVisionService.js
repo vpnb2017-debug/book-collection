@@ -66,7 +66,7 @@ function extractJsonArray(rawText) {
     }));
 }
 
-async function analyzeWithGemini({ base64, mimeType, apiKey, model = 'gemini-2.5-flash' }) {
+async function callGeminiModel({ base64, mimeType, apiKey, model }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const response = await fetch(endpoint, {
@@ -96,12 +96,37 @@ async function analyzeWithGemini({ base64, mimeType, apiKey, model = 'gemini-2.5
   if (!response.ok) {
     const errBody = await response.json().catch(() => ({}));
     const msg = errBody?.error?.message || `Erro HTTP ${response.status}`;
-    throw new Error(`Gemini API: ${msg}`);
+    const err = new Error(`Gemini API (${model}): ${msg}`);
+    err.status = response.status;
+    throw err;
   }
 
   const data = await response.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n');
   return extractJsonArray(text);
+}
+
+async function analyzeWithGemini({ base64, mimeType, apiKey, model = 'gemini-2.5-flash' }) {
+  const fallbackOrder = [model, 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']
+    .filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+  let lastError = null;
+  for (let i = 0; i < fallbackOrder.length; i++) {
+    const candidate = fallbackOrder[i];
+    try {
+      return await callGeminiModel({ base64, mimeType, apiKey, model: candidate });
+    } catch (err) {
+      lastError = err;
+      const isTransient = err.status === 503 || err.status === 429 || err.status === 404
+        || /high demand|overloaded|unavailable|quota/i.test(err.message);
+      if (!isTransient || i === fallbackOrder.length - 1) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+
+  throw lastError || new Error('Gemini API: falha inesperada.');
 }
 
 async function analyzeWithOpenAI({ base64, mimeType, apiKey, model = 'gpt-4o-mini' }) {
