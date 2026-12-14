@@ -1,7 +1,7 @@
 # Diretrizes e Regras do Projeto BookCollection
 
 ## 1. Informações Básicas e Alojamento
-- **Nome da Aplicação**: BookColletion
+- **Nome da Aplicação**: BookCollection
 - **Tipo de Projeto**: Progressive Web App (PWA) responsiva para gestão e catalogação de livros.
 - **Repositório Git**: `https://github.com/vpnb2017-debug/book-collection.git`
 - **Branch Principal**: `main`

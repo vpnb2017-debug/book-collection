@@ -1,5 +1,24 @@
 # Histórico de Versões — BookCollection
 
+## v2 (2026-12-14)
+### Novas Funcionalidades
+- Criação da PWA **BookCollection** responsiva (mobile-first e desktop) com ES Modules nativos e CSS Vanilla.
+- **Leitura de Lombadas por Câmara / Galeria com IA (BYOK)**: suporte configurável para Google Gemini (`gemini-2.5-flash`) e OpenAI Vision (`gpt-4o-mini`), com compressão automática de imagem no browser e ecrã de revisão em lote antes de guardar.
+- **Enriquecimento e Pesquisa Online**: integração com Google Books API e Open Library API para obtenção automática de capas, ISBN, ano, páginas e sinopse.
+- **Persistência Offline**: base de dados IndexedDB (`bookCollectionDB`, v5) para livros, estantes, metadados e capas em Base64, além de Service Worker (`sw.js`) e `manifest.webmanifest`.
+- **Estante, Filtros e Estatísticas**: pesquisa, filtros por estado de leitura/estante/favoritos, vista grelha/lista, tema claro/escuro e painel de resumo.
+- **Sincronização Cloud & Backup**: sincronização bidirecional com GitHub Gist privado e exportação/importação JSON.
+- Servidor local de desenvolvimento em PowerShell (`server.ps1`).
+
+### Correções
+- Correção do nome da aplicação (`BookCollection`) e atualização do domínio para coleção de livros em `.agent/agent_rules.md`.
+
+### Ficheiros Criados / Modificados
+- Criado: `index.html`, `manifest.webmanifest`, `sw.js`, `server.ps1`
+- Criado: `icons/icon.svg`, `css/styles.css`
+- Criado: `js/app.js`, `js/services/dbService.js`, `js/services/aiVisionService.js`, `js/services/bookLookupService.js`, `js/services/gistSyncService.js`
+- Modificado: `.agent/agent_rules.md`, `.agent/historico.md`
+
 ## v1 (2026-12-14)
 ### Novas Funcionalidades
 - Inicialização do repositório e configuração base do projeto.

@@ -1,0 +1,737 @@
+import {
+  getAllBooks,
+  saveBook,
+  saveBooksBatch,
+  deleteBook,
+  getAllShelves,
+  saveShelf,
+  getMeta,
+  setMeta,
+  exportDatabase,
+  importDatabase
+} from './services/dbService.js?v=v2';
+import { compressImageToBase64, analyzeSpinesImage } from './services/aiVisionService.js?v=v2';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v2';
+import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v2';
+
+const APP_VERSION = 'v2';
+
+const STATUS_LABELS = {
+  to_read: 'Por ler',
+  reading: 'A ler',
+  read: 'Lido'
+};
+
+const COVER_COLORS = [
+  '#0f766e', '#1e3a8a', '#7c2d12', '#4c1d95', '#881337', '#065f46', '#92400e', '#334155'
+];
+
+const state = {
+  books: [],
+  shelves: [],
+  viewMode: 'grid', // 'grid' | 'list'
+  currentView: 'library',
+  scanImage: null, // { base64, mimeType, dataUrl }
+  detectedSpines: [] // [{ selected, title, author, publisher, language, confidence }]
+};
+
+// DOM helpers
+const $ = (id) => document.getElementById(id);
+
+function showToast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function pickCoverColor(title = '') {
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) {
+    hash = (hash * 31 + title.charCodeAt(i)) | 0;
+  }
+  return COVER_COLORS[Math.abs(hash) % COVER_COLORS.length];
+}
+
+// Navigation
+function switchView(viewName) {
+  state.currentView = viewName;
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $(`view-${viewName}`).classList.add('active');
+
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+
+  if (viewName === 'stats') {
+    renderStats();
+  }
+}
+
+// Theme
+function initTheme() {
+  const saved = localStorage.getItem('bookcollection_theme') || 'light';
+  document.body.classList.toggle('dark', saved === 'dark');
+  $('btnThemeToggle').textContent = saved === 'dark' ? '☀️' : '🌙';
+}
+
+function toggleTheme() {
+  const isDark = document.body.classList.toggle('dark');
+  localStorage.setItem('bookcollection_theme', isDark ? 'dark' : 'light');
+  $('btnThemeToggle').textContent = isDark ? '☀️' : '🌙';
+}
+
+// Shelves rendering
+function renderShelfSelects() {
+  const optionsHtml = state.shelves
+    .map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`)
+    .join('');
+
+  $('filterShelf').innerHTML = `<option value="all">Todas as estantes</option>${optionsHtml}`;
+  $('bookShelf').innerHTML = optionsHtml;
+  $('batchDefaultShelf').innerHTML = optionsHtml;
+
+  $('shelvesList').innerHTML = state.shelves
+    .map((s) => `<span class="chip">${escapeHtml(s.name)}</span>`)
+    .join('');
+}
+
+// Library rendering
+function getFilteredBooks() {
+  const q = $('searchInput').value.trim().toLowerCase();
+  const status = $('filterStatus').value;
+  const shelf = $('filterShelf').value;
+  const sort = $('sortOrder').value;
+
+  const filtered = state.books.filter((b) => {
+    if (status === 'favorites' && !b.favorite) return false;
+    if (status !== 'all' && status !== 'favorites' && b.status !== status) return false;
+    if (shelf !== 'all' && b.shelf !== shelf) return false;
+
+    if (q) {
+      const hay = `${b.title || ''} ${b.author || ''} ${b.publisher || ''} ${b.isbn || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === 'title') return (a.title || '').localeCompare(b.title || '');
+    if (sort === 'author') return (a.author || '').localeCompare(b.author || '');
+    if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+
+  return filtered;
+}
+
+function renderLibrary() {
+  const container = $('booksContainer');
+  const empty = $('emptyLibraryState');
+  const meta = $('libraryMeta');
+  const filtered = getFilteredBooks();
+
+  meta.textContent = `${filtered.length} de ${state.books.length} livros`;
+  container.className = state.viewMode === 'grid' ? 'books-grid' : 'books-list';
+
+  if (state.books.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  if (filtered.length === 0) {
+    container.innerHTML = '<p class="muted">Nenhum livro corresponde aos filtros atuais.</p>';
+    return;
+  }
+
+  container.innerHTML = filtered.map((book) => {
+    const coverSrc = book.coverBase64 || book.coverUrl;
+    const coverHtml = coverSrc
+      ? `<img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(book.title)}" loading="lazy" />`
+      : `<div class="generated-cover" style="background:${pickCoverColor(book.title)}">
+           <span>${escapeHtml(book.title)}</span>
+           <small>${escapeHtml(book.author || 'Autor desconhecido')}</small>
+         </div>`;
+
+    const statusBadge = `<span class="badge status-${book.status || 'to_read'}">${STATUS_LABELS[book.status] || 'Por ler'}</span>`;
+    const favBadge = book.favorite ? '<span class="badge fav">★</span>' : '';
+    const ratingBadge = book.rating > 0 ? `<span class="badge">${'★'.repeat(book.rating)}</span>` : '';
+
+    return `
+      <article class="book-card" data-id="${escapeHtml(book.id)}">
+        <div class="book-cover">${coverHtml}</div>
+        <div class="book-info">
+          <div class="book-title">${escapeHtml(book.title)}</div>
+          <div class="book-author">${escapeHtml(book.author || 'Autor desconhecido')}</div>
+          <div class="book-badges">${statusBadge}${favBadge}${ratingBadge}</div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.book-card').forEach((card) => {
+    card.addEventListener('click', () => openBookModal(card.dataset.id));
+  });
+}
+
+// Book Modal (Add / Edit / Online Search)
+function updateModalCoverPreview(src) {
+  const preview = $('bookCoverPreview');
+  if (src) {
+    preview.innerHTML = `<img src="${escapeHtml(src)}" alt="Capa" />`;
+  } else {
+    preview.textContent = '📖';
+  }
+}
+
+function openBookModal(bookId = null) {
+  const form = $('bookForm');
+  form.reset();
+  $('onlineSearchResults').classList.add('hidden');
+  $('onlineSearchResults').innerHTML = '';
+  $('onlineSearchInput').value = '';
+  form.dataset.coverBase64 = '';
+
+  if (bookId) {
+    const book = state.books.find((b) => b.id === bookId);
+    if (!book) return;
+    $('bookModalTitle').textContent = 'Editar Livro';
+    $('bookId').value = book.id;
+    $('bookTitle').value = book.title || '';
+    $('bookAuthor').value = book.author || '';
+    $('bookPublisher').value = book.publisher || '';
+    $('bookYear').value = book.publishedYear || '';
+    $('bookPages').value = book.pageCount || '';
+    $('bookIsbn').value = book.isbn || '';
+    $('bookShelf').value = book.shelf || state.shelves[0]?.name || '';
+    $('bookStatus').value = book.status || 'to_read';
+    $('bookRating').value = String(book.rating || 0);
+    $('bookFavorite').checked = Boolean(book.favorite);
+    $('bookNotes').value = book.notes || '';
+    $('bookCoverUrl').value = book.coverUrl || '';
+    form.dataset.coverBase64 = book.coverBase64 || '';
+    updateModalCoverPreview(book.coverBase64 || book.coverUrl);
+    $('btnDeleteBook').classList.remove('hidden');
+  } else {
+    $('bookModalTitle').textContent = 'Adicionar Livro';
+    $('bookId').value = '';
+    $('bookShelf').value = state.shelves[0]?.name || '';
+    $('bookStatus').value = 'to_read';
+    $('bookRating').value = '0';
+    updateModalCoverPreview('');
+    $('btnDeleteBook').classList.add('hidden');
+  }
+
+  $('bookModal').classList.remove('hidden');
+}
+
+function closeBookModal() {
+  $('bookModal').classList.add('hidden');
+}
+
+async function handleOnlineSearch() {
+  const q = $('onlineSearchInput').value.trim();
+  if (!q) return;
+
+  const box = $('onlineSearchResults');
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="muted">A pesquisar...</p>';
+
+  const results = await searchBooks(q);
+  if (results.length === 0) {
+    box.innerHTML = '<p class="muted">Sem resultados encontrados.</p>';
+    return;
+  }
+
+  box.innerHTML = results.map((r, i) => `
+    <div class="online-result-item" data-idx="${i}">
+      ${r.coverUrl ? `<img src="${escapeHtml(r.coverUrl)}" alt="" />` : '<span>📖</span>'}
+      <div>
+        <strong>${escapeHtml(r.title)}</strong><br/>
+        <small class="muted">${escapeHtml(r.author || 'Autor desconhecido')} ${r.publishedYear ? `(${escapeHtml(r.publishedYear)})` : ''}</small>
+      </div>
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.online-result-item').forEach((el) => {
+    el.addEventListener('click', () => {
+      const item = results[Number(el.dataset.idx)];
+      $('bookTitle').value = item.title;
+      $('bookAuthor').value = item.author;
+      $('bookPublisher').value = item.publisher;
+      $('bookYear').value = item.publishedYear;
+      $('bookPages').value = item.pageCount || '';
+      $('bookIsbn').value = item.isbn;
+      $('bookCoverUrl').value = item.coverUrl;
+      if (!$('bookNotes').value && item.description) {
+        $('bookNotes').value = item.description.slice(0, 400);
+      }
+      updateModalCoverPreview(item.coverUrl);
+      box.classList.add('hidden');
+    });
+  });
+}
+
+async function handleSaveBookForm(e) {
+  e.preventDefault();
+  const id = $('bookId').value || undefined;
+  const existing = id ? state.books.find((b) => b.id === id) : null;
+  const coverUrl = $('bookCoverUrl').value.trim();
+  let coverBase64 = $('bookForm').dataset.coverBase64 || '';
+
+  if (!coverBase64 && coverUrl && (!existing || existing.coverUrl !== coverUrl)) {
+    coverBase64 = (await fetchCoverAsBase64(coverUrl)) || '';
+  }
+
+  await saveBook({
+    ...existing,
+    id,
+    title: $('bookTitle').value.trim(),
+    author: $('bookAuthor').value.trim(),
+    publisher: $('bookPublisher').value.trim(),
+    publishedYear: $('bookYear').value.trim(),
+    pageCount: $('bookPages').value ? Number($('bookPages').value) : null,
+    isbn: $('bookIsbn').value.trim(),
+    shelf: $('bookShelf').value,
+    status: $('bookStatus').value,
+    rating: Number($('bookRating').value || 0),
+    favorite: $('bookFavorite').checked,
+    notes: $('bookNotes').value.trim(),
+    coverUrl,
+    coverBase64
+  });
+
+  state.books = await getAllBooks();
+  renderLibrary();
+  closeBookModal();
+  showToast('Livro guardado!');
+}
+
+async function handleDeleteCurrentBook() {
+  const id = $('bookId').value;
+  if (!id) return;
+  if (!confirm('Tens a certeza que queres apagar este livro da coleção?')) return;
+
+  await deleteBook(id);
+  state.books = await getAllBooks();
+  renderLibrary();
+  closeBookModal();
+  showToast('Livro removido.');
+}
+
+// Spine Scanning Flow
+async function handleImageSelected(file) {
+  if (!file) return;
+  try {
+    setScanStatus('A preparar imagem...', false);
+    const compressed = await compressImageToBase64(file);
+    state.scanImage = compressed;
+    $('scanPreviewImg').src = compressed.dataUrl;
+    $('scanPreviewArea').classList.remove('hidden');
+    $('scanStatusBanner').classList.add('hidden');
+  } catch (err) {
+    setScanStatus(`Erro ao ler imagem: ${err.message}`, true);
+  }
+}
+
+function setScanStatus(message, isError = false) {
+  const banner = $('scanStatusBanner');
+  banner.textContent = message;
+  banner.classList.remove('hidden', 'error');
+  if (isError) banner.classList.add('error');
+}
+
+async function handleAnalyzeSpines() {
+  if (!state.scanImage) return;
+
+  const provider = localStorage.getItem('bookcollection_ai_provider') || 'gemini';
+  const apiKey = localStorage.getItem('bookcollection_ai_key') || '';
+  const model = localStorage.getItem('bookcollection_ai_model') || '';
+
+  if (!apiKey) {
+    setScanStatus('Configura primeiro a tua API Key nas Definições (separador ⚙️).', true);
+    return;
+  }
+
+  const btn = $('btnAnalyzeSpines');
+  btn.disabled = true;
+  setScanStatus('A analisar lombadas com IA... Isto pode demorar alguns segundos.');
+
+  try {
+    const spines = await analyzeSpinesImage({
+      base64: state.scanImage.base64,
+      mimeType: state.scanImage.mimeType,
+      provider,
+      apiKey,
+      model
+    });
+
+    if (spines.length === 0) {
+      setScanStatus('Não foi possível ler nenhum livro legível nesta foto. Tenta aproximar mais a câmara ou melhorar a iluminação.', true);
+      $('scanResultsPanel').classList.add('hidden');
+      return;
+    }
+
+    state.detectedSpines = spines.map((s) => ({ ...s, selected: true }));
+    renderDetectedSpines();
+    $('scanStatusBanner').classList.add('hidden');
+    $('scanResultsPanel').classList.remove('hidden');
+  } catch (err) {
+    setScanStatus(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderDetectedSpines() {
+  $('detectedCount').textContent = String(state.detectedSpines.length);
+  const list = $('detectedList');
+
+  list.innerHTML = state.detectedSpines.map((item, idx) => `
+    <div class="detected-item" data-idx="${idx}">
+      <input type="checkbox" class="det-check" ${item.selected ? 'checked' : ''} aria-label="Selecionar livro" />
+      <div>
+        <div class="detected-fields">
+          <input type="text" class="det-title" value="${escapeHtml(item.title)}" placeholder="Título" />
+          <input type="text" class="det-author" value="${escapeHtml(item.author)}" placeholder="Autor" />
+          <input type="text" class="det-publisher" value="${escapeHtml(item.publisher)}" placeholder="Editora" />
+        </div>
+        <span class="confidence-pill conf-${item.confidence}">
+          Confiança: ${item.confidence === 'high' ? 'Alta' : item.confidence === 'low' ? 'Baixa' : 'Média'}
+        </span>
+      </div>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.detected-item').forEach((row) => {
+    const idx = Number(row.dataset.idx);
+    row.querySelector('.det-check').addEventListener('change', (e) => {
+      state.detectedSpines[idx].selected = e.target.checked;
+    });
+    row.querySelector('.det-title').addEventListener('input', (e) => {
+      state.detectedSpines[idx].title = e.target.value;
+    });
+    row.querySelector('.det-author').addEventListener('input', (e) => {
+      state.detectedSpines[idx].author = e.target.value;
+    });
+    row.querySelector('.det-publisher').addEventListener('input', (e) => {
+      state.detectedSpines[idx].publisher = e.target.value;
+    });
+  });
+}
+
+async function handleSaveDetectedBatch() {
+  const chosen = state.detectedSpines.filter((s) => s.selected && s.title.trim());
+  if (chosen.length === 0) {
+    showToast('Seleciona pelo menos um livro.');
+    return;
+  }
+
+  const enrich = $('chkEnrichMetadata').checked;
+  const shelf = $('batchDefaultShelf').value || state.shelves[0]?.name || 'Estante Principal';
+  const status = $('batchDefaultStatus').value || 'to_read';
+
+  const btn = $('btnSaveDetectedBatch');
+  btn.disabled = true;
+  setScanStatus(`A guardar ${chosen.length} livros${enrich ? ' e a obter capas/ISBN' : ''}...`);
+
+  try {
+    const booksToSave = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const item = chosen[i];
+      let meta = null;
+      let coverBase64 = '';
+
+      if (enrich) {
+        meta = await enrichBookMetadata({ title: item.title, author: item.author });
+        if (meta?.coverUrl) {
+          coverBase64 = (await fetchCoverAsBase64(meta.coverUrl)) || '';
+        }
+      }
+
+      booksToSave.push({
+        title: item.title.trim(),
+        author: item.author.trim() || meta?.author || '',
+        publisher: item.publisher.trim() || meta?.publisher || '',
+        publishedYear: meta?.publishedYear || '',
+        pageCount: meta?.pageCount || null,
+        isbn: meta?.isbn || '',
+        notes: meta?.description ? meta.description.slice(0, 400) : '',
+        coverUrl: meta?.coverUrl || '',
+        coverBase64,
+        shelf,
+        status,
+        rating: 0,
+        favorite: false
+      });
+    }
+
+    await saveBooksBatch(booksToSave);
+    state.books = await getAllBooks();
+    state.detectedSpines = [];
+    $('scanResultsPanel').classList.add('hidden');
+    $('scanStatusBanner').classList.add('hidden');
+    renderLibrary();
+    switchView('library');
+    showToast(`${booksToSave.length} livros adicionados à estante!`);
+  } catch (err) {
+    setScanStatus(`Erro ao guardar lote: ${err.message}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Statistics
+function renderStats() {
+  const total = state.books.length;
+  const read = state.books.filter((b) => b.status === 'read').length;
+  const reading = state.books.filter((b) => b.status === 'reading').length;
+  const pagesRead = state.books
+    .filter((b) => b.status === 'read' && b.pageCount)
+    .reduce((sum, b) => sum + Number(b.pageCount || 0), 0);
+
+  $('statsCards').innerHTML = `
+    <div class="stat-card"><div class="stat-value">${total}</div><div class="stat-label">Total de Livros</div></div>
+    <div class="stat-card"><div class="stat-value">${read}</div><div class="stat-label">Lidos</div></div>
+    <div class="stat-card"><div class="stat-value">${reading}</div><div class="stat-label">A ler</div></div>
+    <div class="stat-card"><div class="stat-value">${pagesRead.toLocaleString('pt-PT')}</div><div class="stat-label">Páginas lidas</div></div>
+  `;
+
+  const renderBars = (containerId, countsMap) => {
+    const entries = Object.entries(countsMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const max = entries[0]?.[1] || 1;
+    $(containerId).innerHTML = entries.length === 0
+      ? '<p class="muted">Sem dados ainda.</p>'
+      : entries.map(([label, count]) => `
+          <div class="bar-row">
+            <div class="row-between"><span>${escapeHtml(label)}</span><strong>${count}</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((count / max) * 100)}%"></div></div>
+          </div>
+        `).join('');
+  };
+
+  const shelfCounts = {};
+  const authorCounts = {};
+  state.books.forEach((b) => {
+    const s = b.shelf || 'Sem estante';
+    shelfCounts[s] = (shelfCounts[s] || 0) + 1;
+    if (b.author) {
+      authorCounts[b.author] = (authorCounts[b.author] || 0) + 1;
+    }
+  });
+
+  renderBars('statsShelves', shelfCounts);
+  renderBars('statsAuthors', authorCounts);
+}
+
+// Settings & Gist Sync
+async function loadSettingsUI() {
+  const provider = localStorage.getItem('bookcollection_ai_provider') || 'gemini';
+  const model = localStorage.getItem('bookcollection_ai_model') || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+  const key = localStorage.getItem('bookcollection_ai_key') || '';
+  const gistToken = localStorage.getItem('bookcollection_gist_token') || '';
+  const gistId = (await getMeta('gistId')) || localStorage.getItem('bookcollection_gist_id') || '';
+  const lastSync = await getMeta('lastSyncAt');
+
+  $('cfgAiProvider').value = provider;
+  $('cfgAiModel').value = model;
+  $('cfgAiKey').value = key;
+  $('cfgGistToken').value = gistToken;
+  $('cfgGistId').value = gistId;
+  $('lastSyncInfo').textContent = lastSync
+    ? `Última sincronização: ${new Date(lastSync).toLocaleString('pt-PT')}`
+    : 'Última sincronização: nunca';
+}
+
+function saveAiSettings() {
+  const provider = $('cfgAiProvider').value;
+  const model = $('cfgAiModel').value.trim() || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+  const key = $('cfgAiKey').value.trim();
+
+  localStorage.setItem('bookcollection_ai_provider', provider);
+  localStorage.setItem('bookcollection_ai_model', model);
+  localStorage.setItem('bookcollection_ai_key', key);
+  showToast('Configuração de IA guardada!');
+}
+
+async function handleGistPush() {
+  const token = $('cfgGistToken').value.trim();
+  const gistId = $('cfgGistId').value.trim();
+  localStorage.setItem('bookcollection_gist_token', token);
+  localStorage.setItem('bookcollection_gist_id', gistId);
+
+  try {
+    const dbData = await exportDatabase();
+    const payload = {
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      ...dbData
+    };
+    const res = await pushToGist({ token, gistId, payload });
+    $('cfgGistId').value = res.gistId;
+    localStorage.setItem('bookcollection_gist_id', res.gistId);
+    await setMeta('gistId', res.gistId);
+    await setMeta('lastSyncAt', Date.now());
+    await loadSettingsUI();
+    showToast('Biblioteca enviada para o GitHub Gist!');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function handleGistPull() {
+  const token = $('cfgGistToken').value.trim();
+  const gistId = $('cfgGistId').value.trim();
+  localStorage.setItem('bookcollection_gist_token', token);
+  localStorage.setItem('bookcollection_gist_id', gistId);
+
+  try {
+    const remote = await pullFromGist({ token, gistId });
+    const mergedBooks = mergeCollections(state.books, remote.books || []);
+    const mergedShelves = remote.shelves?.length ? remote.shelves : state.shelves;
+    await importDatabase({ books: mergedBooks, shelves: mergedShelves });
+    await setMeta('gistId', gistId);
+    await setMeta('lastSyncAt', Date.now());
+
+    state.books = await getAllBooks();
+    state.shelves = await getAllShelves();
+    renderShelfSelects();
+    renderLibrary();
+    await loadSettingsUI();
+    showToast(`Sincronizado! ${state.books.length} livros na coleção.`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function handleExportJson() {
+  const dbData = await exportDatabase();
+  const payload = {
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    ...dbData
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `bookcollection-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function handleImportJson(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    await importDatabase(data);
+    state.books = await getAllBooks();
+    state.shelves = await getAllShelves();
+    renderShelfSelects();
+    renderLibrary();
+    showToast(`Backup importado (${state.books.length} livros).`);
+  } catch (err) {
+    showToast(`Erro ao importar: ${err.message}`);
+  }
+}
+
+// Event Wiring & Init
+function bindEvents() {
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  $('btnThemeToggle').addEventListener('click', toggleTheme);
+  $('btnQuickAdd').addEventListener('click', () => openBookModal(null));
+  $('btnEmptyManual').addEventListener('click', () => openBookModal(null));
+  $('btnEmptyScan').addEventListener('click', () => switchView('scan'));
+
+  $('searchInput').addEventListener('input', renderLibrary);
+  $('filterStatus').addEventListener('change', renderLibrary);
+  $('filterShelf').addEventListener('change', renderLibrary);
+  $('sortOrder').addEventListener('change', renderLibrary);
+  $('btnViewMode').addEventListener('click', () => {
+    state.viewMode = state.viewMode === 'grid' ? 'list' : 'grid';
+    $('btnViewMode').textContent = state.viewMode === 'grid' ? '☰ Lista' : '▦ Grelha';
+    renderLibrary();
+  });
+
+  // Modal
+  $('btnCloseBookModal').addEventListener('click', closeBookModal);
+  $('btnCancelBook').addEventListener('click', closeBookModal);
+  $('bookModalBackdrop').addEventListener('click', closeBookModal);
+  $('btnOnlineSearch').addEventListener('click', handleOnlineSearch);
+  $('onlineSearchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleOnlineSearch();
+    }
+  });
+  $('bookCoverUrl').addEventListener('input', (e) => updateModalCoverPreview(e.target.value.trim()));
+  $('bookCoverFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await compressImageToBase64(file, 800, 0.82);
+    $('bookForm').dataset.coverBase64 = compressed.dataUrl;
+    updateModalCoverPreview(compressed.dataUrl);
+  });
+  $('bookForm').addEventListener('submit', handleSaveBookForm);
+  $('btnDeleteBook').addEventListener('click', handleDeleteCurrentBook);
+
+  // Scan
+  $('cameraInput').addEventListener('change', (e) => handleImageSelected(e.target.files?.[0]));
+  $('galleryInput').addEventListener('change', (e) => handleImageSelected(e.target.files?.[0]));
+  $('btnAnalyzeSpines').addEventListener('click', handleAnalyzeSpines);
+  $('btnSelectAllDetected').addEventListener('click', () => {
+    state.detectedSpines.forEach((s) => { s.selected = true; });
+    renderDetectedSpines();
+  });
+  $('btnDeselectAllDetected').addEventListener('click', () => {
+    state.detectedSpines.forEach((s) => { s.selected = false; });
+    renderDetectedSpines();
+  });
+  $('btnSaveDetectedBatch').addEventListener('click', handleSaveDetectedBatch);
+
+  // Settings
+  $('cfgAiProvider').addEventListener('change', (e) => {
+    $('cfgAiModel').value = e.target.value === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+  });
+  $('btnSaveAiConfig').addEventListener('click', saveAiSettings);
+  $('btnAddShelf').addEventListener('click', async () => {
+    const name = $('newShelfName').value.trim();
+    if (!name) return;
+    await saveShelf(name);
+    $('newShelfName').value = '';
+    state.shelves = await getAllShelves();
+    renderShelfSelects();
+    showToast('Estante adicionada!');
+  });
+  $('btnGistPush').addEventListener('click', handleGistPush);
+  $('btnGistPull').addEventListener('click', handleGistPull);
+  $('btnExportJson').addEventListener('click', handleExportJson);
+  $('importJsonInput').addEventListener('change', (e) => handleImportJson(e.target.files?.[0]));
+}
+
+async function init() {
+  initTheme();
+  bindEvents();
+  state.shelves = await getAllShelves();
+  state.books = await getAllBooks();
+  renderShelfSelects();
+  renderLibrary();
+  await loadSettingsUI();
+}
+
+init();

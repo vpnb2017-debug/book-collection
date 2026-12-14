@@ -1,0 +1,19 @@
+{
+  "name": "BookCollection",
+  "short_name": "BookCollection",
+  "description": "Catalogação inteligente da tua coleção de livros com leitura de lombadas pela câmara.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f5f0",
+  "theme_color": "#1e293b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
