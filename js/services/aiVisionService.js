@@ -66,6 +66,13 @@ function extractJsonArray(rawText) {
     }));
 }
 
+export function resolveGeminiModel(model = '') {
+  const normalized = model.trim().replace(/^models\//, '');
+  return !normalized || /^gemini-(?:1\.5|2\.0)(?:-|$)/i.test(normalized)
+    ? 'gemini-3.5-flash-lite'
+    : normalized;
+}
+
 async function callGeminiModel({ base64, mimeType, apiKey, model }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -106,27 +113,63 @@ async function callGeminiModel({ base64, mimeType, apiKey, model }) {
   return extractJsonArray(text);
 }
 
-async function analyzeWithGemini({ base64, mimeType, apiKey, model = 'gemini-2.5-flash' }) {
-  const fallbackOrder = [model, 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']
+async function listAvailableFlashModels(apiKey) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.models || [])
+      .filter((m) =>
+        Array.isArray(m.supportedGenerationMethods)
+        && m.supportedGenerationMethods.includes('generateContent')
+        && /gemini.*flash/i.test(m.name)
+        && !/tts|audio|live|embedding/i.test(m.name)
+      )
+      .map((m) => m.name.replace(/^models\//, ''))
+      .sort((a, b) => b.localeCompare(a));
+  } catch {
+    return [];
+  }
+}
+
+async function analyzeWithGemini({ base64, mimeType, apiKey, model = 'gemini-3.5-flash-lite' }) {
+  const fallbackOrder = [resolveGeminiModel(model), 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
     .filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastError = null;
+  const tried = new Set();
+
+  const tryCandidate = async (candidate) => {
+    tried.add(candidate);
+    return callGeminiModel({ base64, mimeType, apiKey, model: candidate });
+  };
+
   for (let i = 0; i < fallbackOrder.length; i++) {
     const candidate = fallbackOrder[i];
     try {
-      return await callGeminiModel({ base64, mimeType, apiKey, model: candidate });
+      return await tryCandidate(candidate);
     } catch (err) {
       lastError = err;
-      const isTransient = err.status === 503 || err.status === 429 || err.status === 404
-        || /high demand|overloaded|unavailable|quota/i.test(err.message);
-      if (!isTransient || i === fallbackOrder.length - 1) {
+      const shouldRetryNext = [400, 404, 429, 503].includes(err.status)
+        || /high demand|overloaded|unavailable|quota|no longer available|not found/i.test(err.message);
+      if (!shouldRetryNext) {
         throw err;
       }
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 600));
     }
   }
 
-  throw lastError || new Error('Gemini API: falha inesperada.');
+  // Dynamic discovery fallback in case static model names are retired or busy
+  const dynamicModels = (await listAvailableFlashModels(apiKey)).filter((m) => !tried.has(m));
+  for (const candidate of dynamicModels.slice(0, 3)) {
+    try {
+      return await tryCandidate(candidate);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error('Gemini API: nenhum modelo disponível neste momento.');
 }
 
 async function analyzeWithOpenAI({ base64, mimeType, apiKey, model = 'gpt-4o-mini' }) {
@@ -180,5 +223,5 @@ export async function analyzeSpinesImage({ base64, mimeType, provider, apiKey, m
     return analyzeWithOpenAI({ base64, mimeType, apiKey: apiKey.trim(), model: model || 'gpt-4o-mini' });
   }
 
-  return analyzeWithGemini({ base64, mimeType, apiKey: apiKey.trim(), model: model || 'gemini-2.5-flash' });
+  return analyzeWithGemini({ base64, mimeType, apiKey: apiKey.trim(), model: model || 'gemini-3.5-flash-lite' });
 }

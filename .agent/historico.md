@@ -1,5 +1,28 @@
 # Histórico de Versões — BookCollection
 
+## v5 (2026-12-14)
+### Novas Funcionalidades
+- Migração automática das definições Gemini antigas guardadas no navegador para `gemini-3.5-flash-lite`.
+
+### Correções
+- Modelos Gemini 1.5 e 2.0 guardados deixam de ser usados ao analisar imagens ou abrir/guardar definições.
+- Normalização do prefixo `models/` para evitar URLs inválidos na API.
+- Atualização da versão e da cache da PWA para v5.
+
+### Ficheiros Criados / Modificados
+- Modificado: `js/services/aiVisionService.js`, `js/app.js`, `index.html`, `sw.js`, `.agent/historico.md`
+
+## v4 (2026-12-14)
+### Novas Funcionalidades
+- Descoberta dinâmica de modelos Gemini disponíveis (`listAvailableFlashModels`) caso os modelos configurados estejam em sobrecarga ou descontinuados.
+- Atualização do modelo padrão Gemini para `gemini-3.5-flash-lite`.
+
+### Correções
+- Removidos modelos descontinuados (`gemini-2.0-flash` e `gemini-2.0-flash-lite`) da lista de fallback.
+
+### Ficheiros Criados / Modificados
+- Modificado: `js/services/aiVisionService.js`, `js/app.js`, `index.html`, `sw.js`, `.agent/historico.md`
+
 ## v3 (2026-12-14)
 ### Novas Funcionalidades
 - Fallback automático entre modelos Gemini (`gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash-lite`) quando ocorre sobrecarga temporária (`503` / `429` / `high demand`).

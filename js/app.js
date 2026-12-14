@@ -9,12 +9,12 @@ import {
   setMeta,
   exportDatabase,
   importDatabase
-} from './services/dbService.js?v=v3';
-import { compressImageToBase64, analyzeSpinesImage } from './services/aiVisionService.js?v=v3';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v3';
-import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v3';
+} from './services/dbService.js?v=v5';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v5';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v5';
+import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v5';
 
-const APP_VERSION = 'v3';
+const APP_VERSION = 'v5';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -357,7 +357,7 @@ async function handleAnalyzeSpines() {
 
   const provider = localStorage.getItem('bookcollection_ai_provider') || 'gemini';
   const apiKey = localStorage.getItem('bookcollection_ai_key') || '';
-  const model = localStorage.getItem('bookcollection_ai_model') || '';
+  const model = getConfiguredAiModel(provider);
 
   if (!apiKey) {
     setScanStatus('Configura primeiro a tua API Key nas Definições (separador ⚙️).', true);
@@ -536,9 +536,16 @@ function renderStats() {
 }
 
 // Settings & Gist Sync
+function getConfiguredAiModel(provider) {
+  const stored = localStorage.getItem('bookcollection_ai_model') || '';
+  const model = provider === 'openai' ? (stored || 'gpt-4o-mini') : resolveGeminiModel(stored);
+  if (model !== stored) localStorage.setItem('bookcollection_ai_model', model);
+  return model;
+}
+
 async function loadSettingsUI() {
   const provider = localStorage.getItem('bookcollection_ai_provider') || 'gemini';
-  const model = localStorage.getItem('bookcollection_ai_model') || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+  const model = getConfiguredAiModel(provider);
   const key = localStorage.getItem('bookcollection_ai_key') || '';
   const gistToken = localStorage.getItem('bookcollection_gist_token') || '';
   const gistId = (await getMeta('gistId')) || localStorage.getItem('bookcollection_gist_id') || '';
@@ -556,7 +563,9 @@ async function loadSettingsUI() {
 
 function saveAiSettings() {
   const provider = $('cfgAiProvider').value;
-  const model = $('cfgAiModel').value.trim() || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+  const inputModel = $('cfgAiModel').value.trim();
+  const model = provider === 'openai' ? (inputModel || 'gpt-4o-mini') : resolveGeminiModel(inputModel);
+  $('cfgAiModel').value = model;
   const key = $('cfgAiKey').value.trim();
 
   localStorage.setItem('bookcollection_ai_provider', provider);
@@ -706,7 +715,7 @@ function bindEvents() {
 
   // Settings
   $('cfgAiProvider').addEventListener('change', (e) => {
-    $('cfgAiModel').value = e.target.value === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+    $('cfgAiModel').value = e.target.value === 'openai' ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite';
   });
   $('btnSaveAiConfig').addEventListener('click', saveAiSettings);
   $('btnAddShelf').addEventListener('click', async () => {
