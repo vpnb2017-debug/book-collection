@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#1e293b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>BookCollection v13</title>
+  <title>BookCollection v14</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./css/styles.css?v=v13" />
+  <link rel="stylesheet" href="./css/styles.css?v=v14" />
   <script>
     (function () {
-      const app_v = 'v13';
+      const app_v = 'v14';
       const stored_v = localStorage.getItem('bookcollection_app_v');
       if (stored_v && stored_v !== app_v) {
         localStorage.setItem('bookcollection_app_v', app_v);
@@ -35,7 +35,7 @@
         <img src="./icons/icon.svg" alt="BookCollection" class="brand-logo" />
         <div>
           <h1>BookCollection</h1>
-          <span class="version-pill" id="appVersionBadge">v13</span>
+          <span class="version-pill" id="appVersionBadge">v14</span>
         </div>
       </div>
 
@@ -72,13 +72,26 @@
               <option value="all">Todas as estantes</option>
             </select>
 
-            <select id="sortOrder" aria-label="Ordenar">
-              <option value="recent">Mais recentes</option>
-              <option value="title">Título (A-Z)</option>
-              <option value="author">Autor (A-Z)</option>
-              <option value="rating">Avaliação</option>
-            </select>
-
+          </div>
+          <div class="sort-row">
+            <label for="sortOrder">Ordenar por
+              <select id="sortOrder">
+                <option value="recent">Alterados recentemente</option>
+                <option value="added">Adicionados recentemente</option>
+                <option value="oldest">Adicionados há mais tempo</option>
+                <option value="title">Título: A–Z</option>
+                <option value="title-desc">Título: Z–A</option>
+                <option value="author">Autor: A–Z</option>
+                <option value="author-desc">Autor: Z–A</option>
+                <option value="publisher">Editora: A–Z</option>
+                <option value="shelf">Estante: A–Z</option>
+                <option value="year-desc">Publicação: mais recente</option>
+                <option value="year">Publicação: mais antiga</option>
+                <option value="rating">Melhor avaliação</option>
+                <option value="pages">Páginas: menos primeiro</option>
+                <option value="pages-desc">Páginas: mais primeiro</option>
+              </select>
+            </label>
             <button class="btn-secondary btn-compact" id="btnViewMode" title="Alternar vista grelha/lista">
               ☰ Lista
             </button>
@@ -425,7 +438,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=v13"></script>
+  <script type="module" src="./js/app.js?v=v14"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

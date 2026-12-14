@@ -10,14 +10,15 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v13';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v13';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v13';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v13';
-import { createCollectionExcel } from './services/excelExportService.js?v=v13';
-import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v13';
+} from './services/dbService.js?v=v14';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v14';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v14';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v14';
+import { createCollectionExcel } from './services/excelExportService.js?v=v14';
+import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v14';
+import { sortBooks } from './services/bookSortService.js?v=v14';
 
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -131,14 +132,12 @@ function getFilteredBooks() {
     return true;
   });
 
-  filtered.sort((a, b) => {
-    if (sort === 'title') return (a.title || '').localeCompare(b.title || '');
-    if (sort === 'author') return (a.author || '').localeCompare(b.author || '');
-    if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
-    return (b.updatedAt || 0) - (a.updatedAt || 0);
-  });
+  return sortBooks(filtered, sort);
+}
 
-  return filtered;
+function restoreLibrarySort() {
+  const saved = localStorage.getItem('bookcollection_sort_order');
+  if ([...$('sortOrder').options].some((option) => option.value === saved)) $('sortOrder').value = saved;
 }
 
 function renderLibrary() {
@@ -796,7 +795,10 @@ function bindEvents() {
   $('searchInput').addEventListener('input', renderLibrary);
   $('filterStatus').addEventListener('change', renderLibrary);
   $('filterShelf').addEventListener('change', renderLibrary);
-  $('sortOrder').addEventListener('change', renderLibrary);
+  $('sortOrder').addEventListener('change', () => {
+    localStorage.setItem('bookcollection_sort_order', $('sortOrder').value);
+    renderLibrary();
+  });
   $('btnViewMode').addEventListener('click', () => {
     state.viewMode = state.viewMode === 'grid' ? 'list' : 'grid';
     $('btnViewMode').textContent = state.viewMode === 'grid' ? '☰ Lista' : '▦ Grelha';
@@ -874,6 +876,7 @@ function bindEvents() {
 
 async function init() {
   initTheme();
+  restoreLibrarySort();
   try {
     await loadSettingsUI();
     $('startupStatus').textContent = 'A sincronizar a biblioteca…';

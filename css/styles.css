@@ -208,6 +208,11 @@ select, input[type="text"], input[type="password"], input[type="url"], input[typ
   flex: 1 1 135px;
 }
 
+.sort-row { display: flex; align-items: end; gap: 8px; }
+.sort-row label { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; font-size: 0.85rem; font-weight: 600; }
+.sort-row select { width: 100%; min-width: 0; }
+.sort-row button { flex-shrink: 0; }
+
 .library-meta {
   font-size: 0.88rem;
   color: var(--text-muted);

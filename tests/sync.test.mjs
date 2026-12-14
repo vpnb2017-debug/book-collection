@@ -17,7 +17,7 @@ function client(local = library(), remote = library()) {
     local, remote, writes: [], reads: 0, state: {}, navigator: { onLine: true },
     localStorage: { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) },
     $: (id) => { if (!elements.has(id)) elements.set(id, {}); return elements.get(id); },
-    APP_VERSION: 'v13', Date, Object, JSON, setTimeout, clearTimeout,
+    APP_VERSION: 'v14', Date, Object, JSON, setTimeout, clearTimeout,
     renderShelfSelects() {}, renderLibrary() {}, renderStats() {}, showToast() {},
     async setMeta() {},
     async getAllBooks() { return context.local.books; },
@@ -119,6 +119,7 @@ test('backup truncado é descarregado por inteiro', async () => {
 function startupClient(local, remote) {
   const c = client(local, remote);
   c.initTheme = () => {};
+  c.restoreLibrarySort = () => {};
   c.bindEvents = () => { c.bound = true; };
   c.loadSettingsUI = async () => {};
   c.window = { addEventListener() {} };

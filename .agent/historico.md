@@ -1,5 +1,18 @@
 # Histórico de Versões — BookCollection
 
+## v14 (2026-12-14)
+### Novas Funcionalidades
+- Ordenação visível na página principal, com título, autor, editora, estante, ano, avaliação, páginas e datas de adição/alteração.
+- Preferência de ordenação guardada neste dispositivo e restaurada ao abrir a app.
+
+### Correções
+- Ordenação alfabética portuguesa com números em ordem natural e campos desconhecidos no fim.
+- Separadas as datas de adição e alteração; desempates resolvidos pelo título.
+
+### Ficheiros Criados / Modificados
+- Criado: `js/services/bookSortService.js`, `tests/sort.test.mjs`
+- Modificado: `index.html`, `js/app.js`, `css/styles.css`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v13 (2026-12-14)
 ### Novas Funcionalidades
 - Resumo com indicadores de leitura, favoritos, autores, editoras, páginas e avaliação média.
