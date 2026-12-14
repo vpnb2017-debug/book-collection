@@ -1,5 +1,19 @@
 # Histórico de Versões — BookCollection
 
+## v8 (2026-12-14)
+### Novas Funcionalidades
+- Campo identificado como URL da imagem da capa, com instruções para copiar o endereço da Wook ou de outro site.
+- Capas por URL são guardadas como referência e sincronizadas com o livro, sem descarregar a imagem para Base64.
+
+### Correções
+- Alterar o URL ou escolher outra capa na pesquisa limpa a imagem Base64 anterior, que ocultava a nova capa.
+- Carregar uma fotografia da capa remove o URL anterior.
+- Validação de URLs HTTPS e indicação quando é colado um link da ficha Wook em vez do endereço da imagem.
+
+### Ficheiros Criados / Modificados
+- Criado: `tests/cover.test.mjs`
+- Modificado: `index.html`, `js/app.js`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v7 (2026-12-14)
 ### Novas Funcionalidades
 - Ecrã de arranque que aguarda a sincronização inicial antes de mostrar e permitir editar a biblioteca.

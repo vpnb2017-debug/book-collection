@@ -10,12 +10,12 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v7';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v7';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v7';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v7';
+} from './services/dbService.js?v=v8';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v8';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v8';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v8';
 
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -200,6 +200,12 @@ function updateModalCoverPreview(src) {
   }
 }
 
+function setModalCoverUrl(value) {
+  $('bookForm').dataset.coverBase64 = '';
+  $('bookCoverFile').value = '';
+  updateModalCoverPreview(value);
+}
+
 function openBookModal(bookId = null) {
   const form = $('bookForm');
   form.reset();
@@ -279,6 +285,7 @@ async function handleOnlineSearch() {
       $('bookPages').value = item.pageCount || '';
       $('bookIsbn').value = item.isbn;
       $('bookCoverUrl').value = item.coverUrl;
+      setModalCoverUrl(item.coverUrl);
       if (!$('bookNotes').value && item.description) {
         $('bookNotes').value = item.description.slice(0, 400);
       }
@@ -293,11 +300,22 @@ async function handleSaveBookForm(e) {
   const id = $('bookId').value || undefined;
   const existing = id ? state.books.find((b) => b.id === id) : null;
   const coverUrl = $('bookCoverUrl').value.trim();
+  if (coverUrl) {
+    try {
+      const url = new URL(coverUrl);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+      if (['www.wook.pt', 'wook.pt'].includes(url.hostname) && url.pathname.startsWith('/livro/')) {
+        showToast('Cola o endereço da imagem da capa, não o link da página do livro.');
+        return;
+      }
+    } catch {
+      showToast('Introduz um endereço HTTPS válido para a imagem da capa.');
+      return;
+    }
+  }
   let coverBase64 = $('bookForm').dataset.coverBase64 || '';
 
-  if (!coverBase64 && coverUrl && (!existing || existing.coverUrl !== coverUrl)) {
-    coverBase64 = (await fetchCoverAsBase64(coverUrl)) || '';
-  }
+  if (coverUrl && coverUrl !== existing?.coverUrl) coverBase64 = '';
 
   await saveBook({
     ...existing,
@@ -734,11 +752,12 @@ function bindEvents() {
       handleOnlineSearch();
     }
   });
-  $('bookCoverUrl').addEventListener('input', (e) => updateModalCoverPreview(e.target.value.trim()));
+  $('bookCoverUrl').addEventListener('input', (e) => setModalCoverUrl(e.target.value.trim()));
   $('bookCoverFile').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const compressed = await compressImageToBase64(file, 800, 0.82);
+    $('bookCoverUrl').value = '';
     $('bookForm').dataset.coverBase64 = compressed.dataUrl;
     updateModalCoverPreview(compressed.dataUrl);
   });
