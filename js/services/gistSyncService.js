@@ -31,7 +31,8 @@ export async function pushToGist({ token, gistId, payload }) {
   const res = await fetch(url, {
     method: isUpdate ? 'PATCH' : 'POST',
     headers: githubHeaders(token),
-    body
+    body,
+    signal: AbortSignal.timeout(30000)
   });
 
   if (!res.ok) {
@@ -53,7 +54,9 @@ export async function pullFromGist({ token, gistId }) {
 
   const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId.trim())}`, {
     method: 'GET',
-    headers: githubHeaders(token)
+    cache: 'no-store',
+    headers: githubHeaders(token),
+    signal: AbortSignal.timeout(30000)
   });
 
   if (!res.ok) {
@@ -63,11 +66,19 @@ export async function pullFromGist({ token, gistId }) {
 
   const data = await res.json();
   const file = data?.files?.[GIST_FILENAME];
-  if (!file || !file.content) {
+  if (!file) {
     throw new Error(`O Gist não contém o ficheiro ${GIST_FILENAME}.`);
   }
 
-  return JSON.parse(file.content);
+  let content = file.content;
+  if (file.truncated) {
+    const raw = await fetch(file.raw_url, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    if (!raw.ok) throw new Error('Não foi possível descarregar o backup completo do Gist.');
+    content = await raw.text();
+  }
+  const parsed = JSON.parse(content);
+  if (!Array.isArray(parsed.books)) throw new Error('Formato de dados do Gist inválido.');
+  return parsed;
 }
 
 /**
@@ -88,4 +99,17 @@ export function mergeCollections(localBooks = [], remoteBooks = []) {
   });
 
   return Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+
+export function mergeLibraryData(local, remote) {
+  const deletedBooks = { ...(local.deletedBooks || {}) };
+  for (const [id, timestamp] of Object.entries(remote.deletedBooks || {})) {
+    deletedBooks[id] = Math.max(deletedBooks[id] || 0, timestamp);
+  }
+  const books = mergeCollections(local.books, remote.books)
+    .filter((book) => !deletedBooks[book.id] || (book.updatedAt || 0) > deletedBooks[book.id]);
+  const shelves = new Map();
+  for (const shelf of [...(remote.shelves || []), ...(local.shelves || [])]) shelves.set(shelf.id, shelf);
+  return { books, shelves: [...shelves.values()].sort((a, b) => a.id.localeCompare(b.id)), deletedBooks };
 }

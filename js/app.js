@@ -8,13 +8,14 @@ import {
   getMeta,
   setMeta,
   exportDatabase,
-  importDatabase
-} from './services/dbService.js?v=v5';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v5';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v5';
-import { pushToGist, pullFromGist, mergeCollections } from './services/gistSyncService.js?v=v5';
+  importDatabase,
+  mergeRemoteDatabase
+} from './services/dbService.js?v=v6';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v6';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v6';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v6';
 
-const APP_VERSION = 'v5';
+const APP_VERSION = 'v6';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -96,9 +97,13 @@ function renderShelfSelects() {
     .map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`)
     .join('');
 
+  const selectedShelves = ['filterShelf', 'bookShelf', 'batchDefaultShelf'].map((id) => [id, $(id).value]);
   $('filterShelf').innerHTML = `<option value="all">Todas as estantes</option>${optionsHtml}`;
   $('bookShelf').innerHTML = optionsHtml;
   $('batchDefaultShelf').innerHTML = optionsHtml;
+  for (const [id, value] of selectedShelves) {
+    if ([...$(id).options].some((option) => option.value === value)) $(id).value = value;
+  }
 
   $('shelvesList').innerHTML = state.shelves
     .map((s) => `<span class="chip">${escapeHtml(s.name)}</span>`)
@@ -574,54 +579,92 @@ function saveAiSettings() {
   showToast('Configuração de IA guardada!');
 }
 
-async function handleGistPush() {
+let syncRunning = null;
+let syncRequested = false;
+let syncTimer;
+
+function saveSyncSettings() {
   const token = $('cfgGistToken').value.trim();
   const gistId = $('cfgGistId').value.trim();
   localStorage.setItem('bookcollection_gist_token', token);
   localStorage.setItem('bookcollection_gist_id', gistId);
+  return { token, gistId };
+}
 
-  try {
-    const dbData = await exportDatabase();
-    const payload = {
-      version: APP_VERSION,
-      exportedAt: new Date().toISOString(),
-      ...dbData
-    };
-    const res = await pushToGist({ token, gistId, payload });
-    $('cfgGistId').value = res.gistId;
-    localStorage.setItem('bookcollection_gist_id', res.gistId);
-    await setMeta('gistId', res.gistId);
-    await setMeta('lastSyncAt', Date.now());
-    await loadSettingsUI();
-    showToast('Biblioteca enviada para o GitHub Gist!');
-  } catch (err) {
-    showToast(err.message);
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  syncRequested = true;
+  syncTimer = setTimeout(() => { void synchronizeLibrary(); }, 800);
+}
+
+async function synchronizeLibrary({ create = false, notify = false } = {}) {
+  if (syncRunning) {
+    syncRequested = true;
+    return syncRunning;
   }
+  const token = localStorage.getItem('bookcollection_gist_token') || '';
+  let gistId = localStorage.getItem('bookcollection_gist_id') || '';
+  const status = $('lastSyncInfo');
+  if (!token || (!gistId && !create)) {
+    if (notify) showToast('Preenche o token e o Gist ID, ou usa Enviar para Gist para criar um Gist.');
+    return;
+  }
+  if (!navigator.onLine) {
+    status.textContent = 'Sem ligação. As alterações estão guardadas neste dispositivo e serão sincronizadas quando a ligação regressar.';
+    return;
+  }
+  syncRunning = (async () => {
+    try {
+      do {
+        syncRequested = false;
+        status.textContent = 'A sincronizar automaticamente…';
+        const remote = gistId ? await pullFromGist({ token, gistId }) : { books: [], shelves: [], deletedBooks: {} };
+        if (token !== localStorage.getItem('bookcollection_gist_token') || gistId !== (localStorage.getItem('bookcollection_gist_id') || '')) {
+          throw new Error('As definições de sincronização foram alteradas. Tenta novamente.');
+        }
+        const merged = await mergeRemoteDatabase(remote, mergeLibraryData);
+        const canonical = (data) => JSON.stringify({
+          books: [...(data.books || [])].sort((a, b) => a.id.localeCompare(b.id)),
+          shelves: [...(data.shelves || [])].sort((a, b) => a.id.localeCompare(b.id)),
+          deletedBooks: Object.entries(data.deletedBooks || {}).sort(([a], [b]) => a.localeCompare(b))
+        });
+        if (!gistId || canonical(merged) !== canonical(remote)) {
+          const result = await pushToGist({ token, gistId, payload: {
+            version: APP_VERSION, exportedAt: new Date().toISOString(), ...merged
+          } });
+          gistId = result.gistId;
+          localStorage.setItem('bookcollection_gist_id', gistId);
+          $('cfgGistId').value = gistId;
+          await setMeta('gistId', gistId);
+        }
+        state.books = await getAllBooks();
+        state.shelves = await getAllShelves();
+        renderShelfSelects();
+        renderLibrary();
+        if (state.currentView === 'stats') renderStats();
+        await setMeta('gistId', gistId);
+        await setMeta('lastSyncAt', Date.now());
+      } while (syncRequested && navigator.onLine);
+      status.textContent = `Última sincronização: ${new Date().toLocaleString('pt-PT')} — automática ativa`;
+      if (notify) showToast(`Sincronizado! ${state.books.length} livros na coleção.`);
+    } catch (err) {
+      status.textContent = `Sincronização pendente: ${err.message}. Nova tentativa automática com a app aberta.`;
+      if (notify) showToast(`Erro na sincronização: ${err.message}`);
+    } finally {
+      syncRunning = null;
+    }
+  })();
+  return syncRunning;
+}
+
+async function handleGistPush() {
+  saveSyncSettings();
+  await synchronizeLibrary({ create: true, notify: true });
 }
 
 async function handleGistPull() {
-  const token = $('cfgGistToken').value.trim();
-  const gistId = $('cfgGistId').value.trim();
-  localStorage.setItem('bookcollection_gist_token', token);
-  localStorage.setItem('bookcollection_gist_id', gistId);
-
-  try {
-    const remote = await pullFromGist({ token, gistId });
-    const mergedBooks = mergeCollections(state.books, remote.books || []);
-    const mergedShelves = remote.shelves?.length ? remote.shelves : state.shelves;
-    await importDatabase({ books: mergedBooks, shelves: mergedShelves });
-    await setMeta('gistId', gistId);
-    await setMeta('lastSyncAt', Date.now());
-
-    state.books = await getAllBooks();
-    state.shelves = await getAllShelves();
-    renderShelfSelects();
-    renderLibrary();
-    await loadSettingsUI();
-    showToast(`Sincronizado! ${state.books.length} livros na coleção.`);
-  } catch (err) {
-    showToast(err.message);
-  }
+  saveSyncSettings();
+  await synchronizeLibrary({ notify: true });
 }
 
 async function handleExportJson() {
@@ -646,6 +689,7 @@ async function handleImportJson(file) {
     const text = await file.text();
     const data = JSON.parse(text);
     await importDatabase(data);
+    scheduleSync();
     state.books = await getAllBooks();
     state.shelves = await getAllShelves();
     renderShelfSelects();
@@ -727,6 +771,10 @@ function bindEvents() {
     renderShelfSelects();
     showToast('Estante adicionada!');
   });
+  $('btnSaveSyncConfig').addEventListener('click', () => {
+    saveSyncSettings();
+    void synchronizeLibrary({ notify: true });
+  });
   $('btnGistPush').addEventListener('click', handleGistPush);
   $('btnGistPull').addEventListener('click', handleGistPull);
   $('btnExportJson').addEventListener('click', handleExportJson);
@@ -741,6 +789,19 @@ async function init() {
   renderShelfSelects();
   renderLibrary();
   await loadSettingsUI();
+  window.addEventListener('bookcollection-change', scheduleSync);
+  window.addEventListener('online', scheduleSync);
+  window.addEventListener('offline', () => {
+    $('lastSyncInfo').textContent = 'Sem ligação. As alterações ficam guardadas neste dispositivo.';
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleSync();
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key?.startsWith('bookcollection_gist_')) scheduleSync();
+  });
+  setInterval(() => { if (!document.hidden) scheduleSync(); }, 30000);
+  scheduleSync();
 }
 
 init();

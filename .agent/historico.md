@@ -1,5 +1,21 @@
 # Histórico de Versões — BookCollection
 
+## v6 (2026-12-14)
+### Novas Funcionalidades
+- Sincronização automática após adicionar, editar, eliminar livros, guardar lotes e criar estantes.
+- Receção de alterações ao abrir/regressar à app, recuperar a ligação e a cada 30 segundos enquanto visível.
+- Botão para guardar a configuração e indicação de sincronização pendente ou concluída.
+
+### Correções
+- Registo persistente de eliminações para impedir que livros apagados reapareçam noutros dispositivos.
+- Mesclagem antes do envio, incluindo nos botões manuais, e transação local que preserva edições durante pedidos de rede.
+- Leitura do conteúdo completo de Gists truncados por conterem imagens grandes.
+- Alterações offline preservadas e retomadas automaticamente com a app aberta.
+
+### Ficheiros Criados / Modificados
+- Criado: `tests/sync.test.mjs` (8 testes de mesclagem, sincronização e recuperação de falhas; executar com `node --test tests/sync.test.mjs`).
+- Modificado: `js/services/dbService.js`, `js/services/gistSyncService.js`, `js/app.js`, `index.html`, `sw.js`, `.agent/historico.md`
+
 ## v5 (2026-12-14)
 ### Novas Funcionalidades
 - Migração automática das definições Gemini antigas guardadas no navegador para `gemini-3.5-flash-lite`.

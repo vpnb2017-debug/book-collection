@@ -50,7 +50,7 @@ function txPromise(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Transação de dados cancelada.'));
   });
 }
 
@@ -76,7 +76,7 @@ export async function getBook(id) {
 
 export async function saveBook(book) {
   const db = await openDB();
-  const now = Date.now();
+  const now = Math.max(Date.now(), (book.updatedAt || 0) + 1);
   const record = {
     ...book,
     id: book.id || crypto.randomUUID(),
@@ -86,6 +86,7 @@ export async function saveBook(book) {
   const tx = db.transaction(STORE_BOOKS, 'readwrite');
   tx.objectStore(STORE_BOOKS).put(record);
   await txPromise(tx);
+  window.dispatchEvent(new Event("bookcollection-change"));
   return record;
 }
 
@@ -107,21 +108,29 @@ export async function saveBooksBatch(books) {
   });
 
   await txPromise(tx);
+  window.dispatchEvent(new Event("bookcollection-change"));
   return saved;
 }
 
 export async function deleteBook(id) {
   const db = await openDB();
-  const tx = db.transaction(STORE_BOOKS, 'readwrite');
-  tx.objectStore(STORE_BOOKS).delete(id);
+  const tx = db.transaction([STORE_BOOKS, STORE_META], 'readwrite');
+  const books = tx.objectStore(STORE_BOOKS);
+  const existing = books.get(id);
+  books.delete(id);
+  const meta = tx.objectStore(STORE_META);
+  const request = meta.get('deletedBooks');
+  request.onsuccess = () => {
+    const deleted = request.result?.value || {};
+    deleted[id] = Math.max(Date.now(), (existing.result?.updatedAt || 0) + 1, deleted[id] || 0);
+    meta.put({ key: 'deletedBooks', value: deleted });
+  };
   await txPromise(tx);
+  window.dispatchEvent(new Event('bookcollection-change'));
 }
 
 export async function clearAllBooks() {
-  const db = await openDB();
-  const tx = db.transaction(STORE_BOOKS, 'readwrite');
-  tx.objectStore(STORE_BOOKS).clear();
-  await txPromise(tx);
+  for (const book of await getAllBooks()) await deleteBook(book.id);
 }
 
 export async function getAllShelves() {
@@ -151,6 +160,7 @@ export async function saveShelf(name) {
   const tx = db.transaction(STORE_SHELVES, 'readwrite');
   tx.objectStore(STORE_SHELVES).put(shelf);
   await txPromise(tx);
+  window.dispatchEvent(new Event("bookcollection-change"));
   return shelf;
 }
 
@@ -169,8 +179,8 @@ export async function setMeta(key, value) {
 }
 
 export async function exportDatabase() {
-  const [books, shelves] = await Promise.all([getAllBooks(), getAllShelves()]);
-  return { books, shelves };
+  const [books, shelves, deletedBooks] = await Promise.all([getAllBooks(), getAllShelves(), getMeta('deletedBooks')]);
+  return { books, shelves, deletedBooks: deletedBooks || {} };
 }
 
 export async function importDatabase(data) {
@@ -178,10 +188,11 @@ export async function importDatabase(data) {
     throw new Error('Formato de backup inválido.');
   }
   const db = await openDB();
-  const tx = db.transaction([STORE_BOOKS, STORE_SHELVES], 'readwrite');
+  const tx = db.transaction([STORE_BOOKS, STORE_SHELVES, STORE_META], 'readwrite');
   const bookStore = tx.objectStore(STORE_BOOKS);
   const shelfStore = tx.objectStore(STORE_SHELVES);
 
+  tx.objectStore(STORE_META).put({ key: 'deletedBooks', value: data.deletedBooks || {} });
   bookStore.clear();
   data.books.forEach((b) => bookStore.put(b));
 
@@ -191,4 +202,35 @@ export async function importDatabase(data) {
   }
 
   await txPromise(tx);
+}
+
+// Read and merge within one transaction so edits made during a network request survive.
+export async function mergeRemoteDatabase(remote, merge) {
+  const db = await openDB();
+  const tx = db.transaction([STORE_BOOKS, STORE_SHELVES, STORE_META], 'readwrite');
+  const done = txPromise(tx);
+  const books = tx.objectStore(STORE_BOOKS);
+  const shelves = tx.objectStore(STORE_SHELVES);
+  const meta = tx.objectStore(STORE_META);
+  const requests = [books.getAll(), shelves.getAll(), meta.get('deletedBooks')];
+  let remaining = requests.length;
+  let merged;
+  for (const request of requests) {
+    request.onsuccess = () => {
+      if (--remaining) return;
+      try {
+        merged = merge({ books: requests[0].result, shelves: requests[1].result,
+          deletedBooks: requests[2].result?.value || {} }, remote);
+        books.clear();
+        merged.books.forEach((book) => books.put(book));
+        shelves.clear();
+        merged.shelves.forEach((shelf) => shelves.put(shelf));
+        meta.put({ key: 'deletedBooks', value: merged.deletedBooks });
+      } catch {
+        tx.abort();
+      }
+    };
+  }
+  await done;
+  return merged;
 }
