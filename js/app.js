@@ -10,12 +10,13 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v11';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v11';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v11';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v11';
+} from './services/dbService.js?v=v12';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v12';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v12';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v12';
+import { createCollectionExcel } from './services/excelExportService.js?v=v12';
 
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -712,6 +713,28 @@ async function handleExportJson() {
   URL.revokeObjectURL(url);
 }
 
+async function handleExportExcel() {
+  const button = $('btnExportExcel');
+  button.disabled = true;
+  try {
+    const books = await getAllBooks();
+    const blob = createCollectionExcel(books);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bookcollection-colecao-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    showToast(`Exportação Excel preparada: ${books.length} livros.`);
+  } catch (error) {
+    showToast(`Erro ao exportar Excel: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function handleImportJson(file) {
   if (!file) return;
   try {
@@ -809,6 +832,7 @@ function bindEvents() {
   $('btnGistPush').addEventListener('click', handleGistPush);
   $('btnGistPull').addEventListener('click', handleGistPull);
   $('btnExportJson').addEventListener('click', handleExportJson);
+  $('btnExportExcel').addEventListener('click', handleExportExcel);
   $('importJsonInput').addEventListener('change', (e) => handleImportJson(e.target.files?.[0]));
 }
 

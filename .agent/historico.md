@@ -1,5 +1,19 @@
 # Histórico de Versões — BookCollection
 
+## v12 (2026-12-14)
+### Novas Funcionalidades
+- Botão Exportar Excel (.xlsx) nas Definições, com toda a coleção guardada, independentemente dos filtros da estante.
+- Uma coluna por campo do livro, incluindo campos adicionais de backups importados, e folha Campos com a correspondência dos nomes.
+- Valores longos, incluindo imagens Base64, preservados integralmente por partes numa folha Valores longos.
+
+### Correções
+- ISBNs mantidos como texto para preservar zeros iniciais; textos que começam por = não são tratados como fórmulas.
+- Exportação Excel disponível offline, sem bibliotecas externas ou serviços adicionais.
+
+### Ficheiros Criados / Modificados
+- Criado: `js/services/excelExportService.js`, `tests/excel.test.mjs`
+- Modificado: `index.html`, `js/app.js`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v11 (2026-12-14)
 ### Novas Funcionalidades
 - N/A.
