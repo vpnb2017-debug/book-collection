@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = 'v10';
 const CACHE_NAME = `bookcollection-${CACHE_VERSION}`;
 
 const APP_SHELL = [

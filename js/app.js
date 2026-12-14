@@ -10,12 +10,12 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v9';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v9';
-import { searchBooks, searchBookCovers, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v9';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v9';
+} from './services/dbService.js?v=v10';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v10';
+import { searchBooks, searchBookCovers, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v10';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v10';
 
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -352,6 +352,15 @@ async function handleCoverSearch() {
   } finally {
     if (requestId === coverSearchId) $('btnSearchCovers').disabled = false;
   }
+}
+
+function handleWookSearch() {
+  const title = $('bookTitle').value.trim();
+  if (!title) {
+    showToast('Preenche o título do livro para pesquisar na Wook.');
+    return;
+  }
+  window.open(`https://www.wook.pt/pesquisa?keyword=${encodeURIComponent(title)}`, '_blank', 'noopener,noreferrer');
 }
 
 async function handleOnlineSearch() {
@@ -850,6 +859,7 @@ function bindEvents() {
   $('bookModalBackdrop').addEventListener('click', closeBookModal);
   $('btnOnlineSearch').addEventListener('click', handleOnlineSearch);
   $('btnChooseCover').addEventListener('click', openCoverChooser);
+  $('btnWookSearch').addEventListener('click', handleWookSearch);
   $('btnSearchCovers').addEventListener('click', handleCoverSearch);
   $('btnCloseCoverChooser').addEventListener('click', closeCoverChooser);
   $('coverSearchQuery').addEventListener('keydown', (event) => {

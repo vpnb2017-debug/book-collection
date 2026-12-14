@@ -1,5 +1,16 @@
 # Histórico de Versões — BookCollection
 
+## v10 (2026-12-14)
+### Novas Funcionalidades
+- Botão Wook junto à capa do livro abre um novo separador com a pesquisa do título atual do formulário.
+
+### Correções
+- Títulos com acentos, espaços e caracteres especiais são codificados corretamente no link de pesquisa.
+- Se o título estiver vazio, a app pede para o preencher antes de abrir a pesquisa.
+
+### Ficheiros Criados / Modificados
+- Modificado: `index.html`, `js/app.js`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v9 (2026-12-14)
 ### Novas Funcionalidades
 - Botão Escolher capa com pesquisa automática pelo título/autor e grelha de capas Google Books/Open Library.
