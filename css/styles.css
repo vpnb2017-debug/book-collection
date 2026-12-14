@@ -470,6 +470,15 @@ button, .file-btn {
   background: #0f172a;
 }
 
+.scan-photo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.scan-photo { border: 1px solid var(--border); border-radius: 12px; padding: 8px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.scan-photo img { height: 130px; }
+.scan-photo strong, .scan-photo small { overflow-wrap: anywhere; }
+.scan-photo button { margin-top: auto; }
+.scan-photo-error { color: var(--danger); }
+.scan-capture-box.busy { opacity: 0.6; pointer-events: none; }
+.scan-photo-source { display: block; margin-top: 6px; }
+
 .scan-preview-actions {
   display: flex;
   flex-direction: column;

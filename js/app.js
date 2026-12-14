@@ -10,15 +10,15 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v14';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v14';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v14';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v14';
-import { createCollectionExcel } from './services/excelExportService.js?v=v14';
-import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v14';
-import { sortBooks } from './services/bookSortService.js?v=v14';
+} from './services/dbService.js?v=v15';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v15';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v15';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v15';
+import { createCollectionExcel } from './services/excelExportService.js?v=v15';
+import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v15';
+import { sortBooks } from './services/bookSortService.js?v=v15';
 
-const APP_VERSION = 'v14';
+const APP_VERSION = 'v15';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -35,7 +35,8 @@ const state = {
   shelves: [],
   viewMode: 'grid', // 'grid' | 'list'
   currentView: 'library',
-  scanImage: null, // { base64, mimeType, dataUrl }
+  scanImages: [], // compressed photographs with per-image analysis status
+  scanBusy: false,
   detectedSpines: [] // [{ selected, title, author, publisher, language, confidence }]
 };
 
@@ -364,17 +365,78 @@ async function handleDeleteCurrentBook() {
 }
 
 // Spine Scanning Flow
-async function handleImageSelected(file) {
-  if (!file) return;
+function renderScanPhotos() {
+  const pending = state.scanImages.filter((image) => image.status !== 'done').length;
+  $('scanPreviewArea').classList.toggle('hidden', state.scanImages.length === 0);
+  $('scanCaptureBox').classList.toggle('busy', state.scanBusy);
+  $('cameraInput').disabled = state.scanBusy;
+  $('galleryInput').disabled = state.scanBusy;
+  $('btnClearScanPhotos').disabled = state.scanBusy;
+  $('btnAnalyzeSpines').disabled = state.scanBusy || !pending;
+  $('btnAnalyzeSpines').textContent = pending
+    ? `✨ Analisar ${pending} ${pending === 1 ? 'fotografia' : 'fotografias'} com IA`
+    : '✓ Fotografias analisadas';
+  $('btnSaveDetectedBatch').disabled = state.scanBusy;
+  $('scanResultsPanel').inert = state.scanBusy;
+  $('scanPhotoCount').textContent = `${state.scanImages.length} ${state.scanImages.length === 1 ? 'fotografia' : 'fotografias'}`;
+  $('scanPhotoList').innerHTML = state.scanImages.map((image, index) => {
+    const label = image.status === 'done' ? `${image.count} livros detetados`
+      : image.status === 'analyzing' ? 'A analisar…' : image.status === 'error' ? 'Erro — pode repetir a análise' : 'Por analisar';
+    return `<div class="scan-photo">
+      <img src="${escapeHtml(image.dataUrl)}" alt="Fotografia ${index + 1}" />
+      <strong>${index + 1}. ${escapeHtml(image.name)}</strong>
+      <small class="muted">${label}</small>
+      ${image.error ? `<small class="scan-photo-error">${escapeHtml(image.error)}</small>` : ''}
+      <button type="button" class="btn-secondary btn-compact" data-remove-photo="${image.id}" ${state.scanBusy ? 'disabled' : ''} aria-label="Remover fotografia ${index + 1}">Remover</button>
+    </div>`;
+  }).join('');
+  $('scanPhotoList').querySelectorAll('[data-remove-photo]').forEach((button) => {
+    button.addEventListener('click', () => removeScanPhoto(button.dataset.removePhoto));
+  });
+}
+
+function removeScanPhoto(id) {
+  if (state.scanBusy) return;
+  state.scanImages = state.scanImages.filter((image) => image.id !== id);
+  state.detectedSpines = state.detectedSpines.filter((book) => book.photoId !== id);
+  renderScanPhotos();
+  renderDetectedSpines();
+  $('scanResultsPanel').classList.toggle('hidden', !state.detectedSpines.length);
+  setScanStatus('Fotografia removida da lista de análise.');
+}
+
+function clearScanPhotos() {
+  if (state.scanBusy) return;
+  state.scanImages = [];
+  state.detectedSpines = [];
+  renderScanPhotos();
+  renderDetectedSpines();
+  $('scanResultsPanel').classList.add('hidden');
+  $('scanStatusBanner').classList.add('hidden');
+}
+
+async function handleImagesSelected(files) {
+  const selected = Array.from(files || []);
+  if (!selected.length || state.scanBusy) return;
+  state.scanBusy = true;
+  renderScanPhotos();
+  const errors = [];
   try {
-    setScanStatus('A preparar imagem...', false);
-    const compressed = await compressImageToBase64(file);
-    state.scanImage = compressed;
-    $('scanPreviewImg').src = compressed.dataUrl;
-    $('scanPreviewArea').classList.remove('hidden');
-    $('scanStatusBanner').classList.add('hidden');
-  } catch (err) {
-    setScanStatus(`Erro ao ler imagem: ${err.message}`, true);
+    for (let index = 0; index < selected.length; index++) {
+      const file = selected[index];
+      setScanStatus(`A preparar fotografia ${index + 1} de ${selected.length}…`);
+      try {
+        const compressed = await compressImageToBase64(file);
+        state.scanImages.push({ ...compressed, id: crypto.randomUUID(), name: file.name || 'Fotografia', status: 'pending', count: 0, error: '' });
+      } catch (error) {
+        errors.push(`${file.name || 'Fotografia'}: ${error.message}`);
+      }
+      renderScanPhotos();
+    }
+    setScanStatus(`${state.scanImages.length} fotografias na lista. Podes adicionar mais ou iniciar a análise.${errors.length ? ` Não foi possível preparar: ${errors.join('; ')}` : ''}`, errors.length > 0);
+  } finally {
+    state.scanBusy = false;
+    renderScanPhotos();
   }
 }
 
@@ -386,44 +448,44 @@ function setScanStatus(message, isError = false) {
 }
 
 async function handleAnalyzeSpines() {
-  if (!state.scanImage) return;
-
+  if (state.scanBusy) return;
+  const pending = state.scanImages.filter((image) => image.status !== 'done');
+  if (!pending.length) return;
   const provider = localStorage.getItem('bookcollection_ai_provider') || 'gemini';
   const apiKey = localStorage.getItem('bookcollection_ai_key') || '';
   const model = getConfiguredAiModel(provider);
-
   if (!apiKey) {
     setScanStatus('Configura primeiro a tua API Key nas Definições (separador ⚙️).', true);
     return;
   }
-
-  const btn = $('btnAnalyzeSpines');
-  btn.disabled = true;
-  setScanStatus('A analisar lombadas com IA... Isto pode demorar alguns segundos.');
-
+  state.scanBusy = true;
+  renderScanPhotos();
   try {
-    const spines = await analyzeSpinesImage({
-      base64: state.scanImage.base64,
-      mimeType: state.scanImage.mimeType,
-      provider,
-      apiKey,
-      model
-    });
-
-    if (spines.length === 0) {
-      setScanStatus('Não foi possível ler nenhum livro legível nesta foto. Tenta aproximar mais a câmara ou melhorar a iluminação.', true);
-      $('scanResultsPanel').classList.add('hidden');
-      return;
+    for (let index = 0; index < pending.length; index++) {
+      const image = pending[index];
+      image.status = 'analyzing';
+      image.error = '';
+      setScanStatus(`A analisar fotografia ${index + 1} de ${pending.length}: ${image.name}…`);
+      renderScanPhotos();
+      try {
+        const spines = await analyzeSpinesImage({ base64: image.base64, mimeType: image.mimeType, provider, apiKey, model });
+        image.status = 'done';
+        image.count = spines.length;
+        state.detectedSpines.push(...spines.map((book) => ({ ...book, selected: true, photoId: image.id, photoName: image.name })));
+      } catch (error) {
+        image.status = 'error';
+        image.error = error.message;
+      }
+      renderScanPhotos();
+      renderDetectedSpines();
+      $('scanResultsPanel').classList.toggle('hidden', !state.detectedSpines.length);
     }
-
-    state.detectedSpines = spines.map((s) => ({ ...s, selected: true }));
-    renderDetectedSpines();
-    $('scanStatusBanner').classList.add('hidden');
-    $('scanResultsPanel').classList.remove('hidden');
-  } catch (err) {
-    setScanStatus(err.message, true);
+    const done = state.scanImages.filter((image) => image.status === 'done').length;
+    const failed = state.scanImages.filter((image) => image.status === 'error').length;
+    setScanStatus(`${done} de ${state.scanImages.length} fotografias analisadas · ${state.detectedSpines.length} livros detetados.${failed ? ` ${failed} fotografias falharam; carrega em Analisar para tentar novamente apenas essas fotografias.` : ''}${!state.detectedSpines.length && !failed ? ' Aproxima a câmara ou melhora a iluminação e adiciona novas fotografias.' : ''}`, failed > 0 || !state.detectedSpines.length);
   } finally {
-    btn.disabled = false;
+    state.scanBusy = false;
+    renderScanPhotos();
   }
 }
 
@@ -443,6 +505,7 @@ function renderDetectedSpines() {
         <span class="confidence-pill conf-${item.confidence}">
           Confiança: ${item.confidence === 'high' ? 'Alta' : item.confidence === 'low' ? 'Baixa' : 'Média'}
         </span>
+        <small class="muted scan-photo-source">Fotografia: ${escapeHtml(item.photoName || 'Sem nome')}</small>
       </div>
     </div>
   `).join('');
@@ -465,6 +528,7 @@ function renderDetectedSpines() {
 }
 
 async function handleSaveDetectedBatch() {
+  if (state.scanBusy) return;
   const chosen = state.detectedSpines.filter((s) => s.selected && s.title.trim());
   if (chosen.length === 0) {
     showToast('Seleciona pelo menos um livro.');
@@ -476,6 +540,8 @@ async function handleSaveDetectedBatch() {
   const status = $('batchDefaultStatus').value || 'to_read';
 
   const btn = $('btnSaveDetectedBatch');
+  state.scanBusy = true;
+  renderScanPhotos();
   btn.disabled = true;
   setScanStatus(`A guardar ${chosen.length} livros${enrich ? ' e a obter capas/ISBN' : ''}...`);
 
@@ -513,14 +579,19 @@ async function handleSaveDetectedBatch() {
     await saveBooksBatch(booksToSave);
     state.books = await getAllBooks();
     state.detectedSpines = [];
+    state.scanImages = state.scanImages.filter((image) => image.status !== 'done');
+    renderScanPhotos();
     $('scanResultsPanel').classList.add('hidden');
-    $('scanStatusBanner').classList.add('hidden');
+    if (state.scanImages.length) setScanStatus(`Livros guardados. ${state.scanImages.length} fotografias continuam disponíveis para análise.`);
+    else $('scanStatusBanner').classList.add('hidden');
     renderLibrary();
     switchView('library');
     showToast(`${booksToSave.length} livros adicionados à estante!`);
   } catch (err) {
     setScanStatus(`Erro ao guardar lote: ${err.message}`, true);
   } finally {
+    state.scanBusy = false;
+    renderScanPhotos();
     btn.disabled = false;
   }
 }
@@ -830,8 +901,12 @@ function bindEvents() {
   $('btnDeleteBook').addEventListener('click', handleDeleteCurrentBook);
 
   // Scan
-  $('cameraInput').addEventListener('change', (e) => handleImageSelected(e.target.files?.[0]));
-  $('galleryInput').addEventListener('change', (e) => handleImageSelected(e.target.files?.[0]));
+  ['cameraInput', 'galleryInput'].forEach((id) => $(id).addEventListener('change', (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    void handleImagesSelected(files);
+  }));
+  $('btnClearScanPhotos').addEventListener('click', clearScanPhotos);
   $('btnAnalyzeSpines').addEventListener('click', handleAnalyzeSpines);
   $('btnSelectAllDetected').addEventListener('click', () => {
     state.detectedSpines.forEach((s) => { s.selected = true; });

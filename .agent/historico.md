@@ -1,5 +1,20 @@
 # Histórico de Versões — BookCollection
 
+## v15 (2026-12-14)
+### Novas Funcionalidades
+- Seleção de várias fotografias da galeria e adição sucessiva de fotografias da câmara ao mesmo scan.
+- Lista de miniaturas com remoção individual, limpeza e estado de análise por fotografia.
+- Análise sequencial com progresso e lista conjunta de livros, identificados pela fotografia de origem.
+
+### Correções
+- Falhas numa fotografia não descartam os resultados das outras; a repetição processa apenas as fotografias que falharam.
+- Novas fotografias são adicionadas à lista sem substituir as anteriores ou repetir análises já concluídas.
+- Fotografias concluídas e resultados libertados após guardar os livros; fotografias pendentes ou com erro são mantidas para análise posterior.
+
+### Ficheiros Criados / Modificados
+- Criado: `tests/scan.test.mjs`
+- Modificado: `index.html`, `js/app.js`, `css/styles.css`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v14 (2026-12-14)
 ### Novas Funcionalidades
 - Ordenação visível na página principal, com título, autor, editora, estante, ano, avaliação, páginas e datas de adição/alteração.

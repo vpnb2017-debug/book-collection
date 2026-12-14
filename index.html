@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#1e293b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>BookCollection v14</title>
+  <title>BookCollection v15</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./css/styles.css?v=v14" />
+  <link rel="stylesheet" href="./css/styles.css?v=v15" />
   <script>
     (function () {
-      const app_v = 'v14';
+      const app_v = 'v15';
       const stored_v = localStorage.getItem('bookcollection_app_v');
       if (stored_v && stored_v !== app_v) {
         localStorage.setItem('bookcollection_app_v', app_v);
@@ -35,7 +35,7 @@
         <img src="./icons/icon.svg" alt="BookCollection" class="brand-logo" />
         <div>
           <h1>BookCollection</h1>
-          <span class="version-pill" id="appVersionBadge">v14</span>
+          <span class="version-pill" id="appVersionBadge">v15</span>
         </div>
       </div>
 
@@ -118,22 +118,26 @@
         <div class="panel">
           <div class="panel-header">
             <h2>📷 Escanear Lombadas</h2>
-            <p class="muted">Fotografa uma prateleira ou pilha de livros. A IA lê as lombadas e prepara tudo para reveres antes de guardar.</p>
+            <p class="muted">Adiciona várias fotografias de prateleiras ou pilhas de livros. A IA analisa uma fotografia de cada vez e reúne os livros para reveres antes de guardar.</p>
           </div>
 
-          <div class="scan-capture-box">
+          <div class="scan-capture-box" id="scanCaptureBox">
             <label class="capture-btn primary-capture">
               <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
-              <span>📸 Tirar Foto (Câmara)</span>
+              <span>📸 Adicionar Foto (Câmara)</span>
             </label>
             <label class="capture-btn secondary-capture">
-              <input type="file" id="galleryInput" accept="image/*" hidden />
-              <span>🖼️ Escolher da Galeria</span>
+              <input type="file" id="galleryInput" accept="image/*" multiple hidden />
+              <span>🖼️ Adicionar Fotografias da Galeria</span>
             </label>
           </div>
 
           <div id="scanPreviewArea" class="scan-preview-area hidden">
-            <img id="scanPreviewImg" alt="Pré-visualização da estante" />
+            <div class="row-between">
+              <strong id="scanPhotoCount">0 fotografias</strong>
+              <button type="button" class="btn-secondary btn-compact" id="btnClearScanPhotos">Limpar fotografias</button>
+            </div>
+            <div id="scanPhotoList" class="scan-photo-list"></div>
             <div class="scan-preview-actions">
               <label class="checkbox-inline">
                 <input type="checkbox" id="chkEnrichMetadata" checked />
@@ -153,7 +157,7 @@
           <div class="panel-header row-between">
             <div>
               <h3>Livros detetados (<span id="detectedCount">0</span>)</h3>
-              <p class="muted">Confirma ou edita os dados antes de adicionar à coleção.</p>
+              <p class="muted">Confirma os dados de todas as fotografias e revê livros repetidos antes de adicionar à coleção.</p>
             </div>
             <div class="batch-select-actions">
               <button class="btn-secondary btn-compact" id="btnSelectAllDetected">Selecionar todos</button>
@@ -438,7 +442,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=v14"></script>
+  <script type="module" src="./js/app.js?v=v15"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
