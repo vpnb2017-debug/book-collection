@@ -1,5 +1,21 @@
 # Histórico de Versões — BookCollection
 
+## v13 (2026-12-14)
+### Novas Funcionalidades
+- Resumo com indicadores de leitura, favoritos, autores, editoras, páginas e avaliação média.
+- Distribuições por autor, editora, estante, estado de leitura, avaliação, dimensão, década e idioma.
+- Filtros combináveis por autor/editora/estante/estado e favoritos, incluindo seleção ao tocar nas barras.
+- Completude dos dados (capa, ISBN, autor, editora, páginas e ano) e últimas adições à coleção.
+
+### Correções
+- Médias calculadas apenas com páginas/avaliações válidas e campos ausentes identificados explicitamente.
+- Agrupamento de autores/editoras/estantes ignora diferenças de espaços e maiúsculas.
+- Datas de adição não são usadas para inferir datas de leitura; coautorias agrupadas como registadas.
+
+### Ficheiros Criados / Modificados
+- Criado: `js/services/statsService.js`, `tests/stats.test.mjs`
+- Modificado: `index.html`, `js/app.js`, `css/styles.css`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v12 (2026-12-14)
 ### Novas Funcionalidades
 - Botão Exportar Excel (.xlsx) nas Definições, com toda a coleção guardada, independentemente dos filtros da estante.

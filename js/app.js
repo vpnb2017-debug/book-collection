@@ -10,13 +10,14 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v12';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v12';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v12';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v12';
-import { createCollectionExcel } from './services/excelExportService.js?v=v12';
+} from './services/dbService.js?v=v13';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v13';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v13';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v13';
+import { createCollectionExcel } from './services/excelExportService.js?v=v13';
+import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v13';
 
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -526,46 +527,75 @@ async function handleSaveDetectedBatch() {
 }
 
 // Statistics
+const STATS_FILTERS = { author: 'statsAuthorFilter', publisher: 'statsPublisherFilter', shelf: 'statsShelfFilter', status: 'statsStatusFilter' };
+
 function renderStats() {
-  const total = state.books.length;
-  const read = state.books.filter((b) => b.status === 'read').length;
-  const reading = state.books.filter((b) => b.status === 'reading').length;
-  const pagesRead = state.books
-    .filter((b) => b.status === 'read' && b.pageCount)
-    .reduce((sum, b) => sum + Number(b.pageCount || 0), 0);
+  const defaults = { author: 'Todos os autores', publisher: 'Todas as editoras', shelf: 'Todas as estantes' };
+  for (const [field, label] of Object.entries(defaults)) {
+    const select = $(STATS_FILTERS[field]);
+    const previous = select.value;
+    select.innerHTML = `<option value="">${label}</option>` + statsGroups(state.books, field)
+      .map((group) => `<option value="${escapeHtml(group.key)}">${escapeHtml(group.label)} (${group.count})</option>`).join('');
+    if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+  }
+  const filters = Object.fromEntries(Object.entries(STATS_FILTERS).map(([field, id]) => [field, $(id).value]));
+  filters.favorites = $('statsFavoritesFilter').checked;
+  const books = filterStatsBooks(state.books, filters);
+  const stats = buildCollectionStats(books);
+  const format = (number) => number.toLocaleString('pt-PT');
+  const percent = (count) => stats.total ? Math.round(count / stats.total * 100) : 0;
+  $('statsScope').textContent = state.books.length
+    ? `${stats.total} de ${state.books.length} livros${Object.values(filters).some(Boolean) ? ' — filtros aplicados' : ' — coleção completa'}`
+    : 'Ainda não tens livros na coleção. Adiciona livros para começar a explorar o resumo.';
+  const cards = [
+    [format(stats.total), 'Livros', 'Na seleção atual'],
+    [format(stats.read), 'Lidos', `${stats.completion}% da seleção`],
+    [format(stats.reading), 'A ler', 'Leituras em curso'],
+    [format(stats.toRead), 'Por ler', 'Lista de próximas leituras'],
+    [format(stats.favorites), 'Favoritos', `${percent(stats.favorites)}% da seleção`],
+    [format(stats.authorCount), 'Autores registados', 'Sem contar campos vazios'],
+    [format(stats.publisherCount), 'Editoras', 'Sem contar campos vazios'],
+    [format(stats.totalPages), 'Páginas na coleção', `${stats.pagesKnown} livros com páginas indicadas`],
+    [format(stats.pagesRead), 'Páginas dos livros lidos', 'Soma das páginas indicadas'],
+    [stats.averagePages === null ? '—' : format(stats.averagePages), 'Páginas por livro', 'Média dos livros com páginas indicadas'],
+    [stats.averageRating === null ? '—' : `${stats.averageRating.toLocaleString('pt-PT', { maximumFractionDigits: 1 })} / 5`, 'Avaliação média', `${stats.ratedCount} livros avaliados`],
+    [`${stats.catalogCompletion}%`, 'Catálogo preenchido', 'Capa, ISBN, autor, editora, ano e páginas']
+  ];
+  $('statsCards').innerHTML = cards.map(([value, label, note]) => `<div class="stat-card"><div class="stat-value">${value}</div><div class="stat-label">${label}</div><div class="stat-note">${note}</div></div>`).join('');
 
-  $('statsCards').innerHTML = `
-    <div class="stat-card"><div class="stat-value">${total}</div><div class="stat-label">Total de Livros</div></div>
-    <div class="stat-card"><div class="stat-value">${read}</div><div class="stat-label">Lidos</div></div>
-    <div class="stat-card"><div class="stat-value">${reading}</div><div class="stat-label">A ler</div></div>
-    <div class="stat-card"><div class="stat-value">${pagesRead.toLocaleString('pt-PT')}</div><div class="stat-label">Páginas lidas</div></div>
-  `;
-
-  const renderBars = (containerId, countsMap) => {
-    const entries = Object.entries(countsMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const max = entries[0]?.[1] || 1;
-    $(containerId).innerHTML = entries.length === 0
-      ? '<p class="muted">Sem dados ainda.</p>'
-      : entries.map(([label, count]) => `
-          <div class="bar-row">
-            <div class="row-between"><span>${escapeHtml(label)}</span><strong>${count}</strong></div>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((count / max) * 100)}%"></div></div>
-          </div>
-        `).join('');
+  const renderBars = (id, entries, field = '', showRead = false) => {
+    if (!stats.total || !entries.length) { $(id).innerHTML = '<p class="muted">Sem livros nesta seleção.</p>'; return; }
+    const bar = (entry) => {
+      const content = `<div class="row-between"><span>${escapeHtml(entry.label)}</span><strong>${entry.count} · ${percent(entry.count)}%</strong></div>
+        <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${percent(entry.count)}%"></div></div>
+        ${showRead ? `<small class="muted">${entry.read} ${entry.read === 1 ? 'lido' : 'lidos'}</small>` : ''}`;
+      return field ? `<button type="button" class="bar-row stats-filter-bar" data-stat-filter="${field}" data-stat-key="${escapeHtml(entry.key)}" title="Filtrar por ${escapeHtml(entry.label)}">${content}</button>` : `<div class="bar-row">${content}</div>`;
+    };
+    $(id).innerHTML = entries.slice(0, 8).map(bar).join('') + (entries.length > 8
+      ? `<details class="stats-more"><summary>Ver mais (${entries.length - 8})</summary>${entries.slice(8).map(bar).join('')}</details>` : '');
   };
-
-  const shelfCounts = {};
-  const authorCounts = {};
-  state.books.forEach((b) => {
-    const s = b.shelf || 'Sem estante';
-    shelfCounts[s] = (shelfCounts[s] || 0) + 1;
-    if (b.author) {
-      authorCounts[b.author] = (authorCounts[b.author] || 0) + 1;
-    }
+  renderBars('statsReading', stats.statuses, 'status');
+  renderBars('statsAuthors', stats.authors, 'author', true);
+  renderBars('statsPublishers', stats.publishers, 'publisher');
+  renderBars('statsShelves', stats.shelves, 'shelf');
+  renderBars('statsRatings', stats.ratings);
+  renderBars('statsLengths', stats.lengths);
+  renderBars('statsDecades', stats.decades);
+  renderBars('statsLanguages', stats.languages);
+  $('statsCoverage').innerHTML = stats.total ? stats.coverage.map((entry) => `<div class="bar-row">
+    <div class="row-between"><span>${entry.label}</span><strong>${entry.missing} em falta</strong></div>
+    <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${percent(entry.count)}%"></div></div>
+    <small class="muted">${entry.count} de ${stats.total} preenchidos (${percent(entry.count)}%)</small></div>`).join('') : '<p class="muted">Sem livros nesta seleção.</p>';
+  $('statsRecent').innerHTML = stats.recent.length ? stats.recent.map((book) => `<div>
+    <strong>${escapeHtml(book.title || 'Sem título')}</strong>
+    <small class="muted">${escapeHtml(book.author || 'Sem autor')} · ${new Date(Number(book.createdAt)).toLocaleDateString('pt-PT')}</small>
+    </div>`).join('') : '<p class="muted">Sem datas de adição disponíveis nesta seleção.</p>';
+  document.querySelectorAll('#view-stats [data-stat-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $(STATS_FILTERS[button.dataset.statFilter]).value = button.dataset.statKey;
+      renderStats();
+    });
   });
-
-  renderBars('statsShelves', shelfCounts);
-  renderBars('statsAuthors', authorCounts);
 }
 
 // Settings & Gist Sync
@@ -833,6 +863,12 @@ function bindEvents() {
   $('btnGistPull').addEventListener('click', handleGistPull);
   $('btnExportJson').addEventListener('click', handleExportJson);
   $('btnExportExcel').addEventListener('click', handleExportExcel);
+  [...Object.values(STATS_FILTERS), 'statsFavoritesFilter'].forEach((id) => $(id).addEventListener('change', renderStats));
+  $('btnResetStatsFilters').addEventListener('click', () => {
+    Object.values(STATS_FILTERS).forEach((id) => { $(id).value = ''; });
+    $('statsFavoritesFilter').checked = false;
+    renderStats();
+  });
   $('importJsonInput').addEventListener('change', (e) => handleImportJson(e.target.files?.[0]));
 }
 

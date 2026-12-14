@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v12';
+const CACHE_VERSION = 'v13';
 const CACHE_NAME = `bookcollection-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -12,7 +12,8 @@ const APP_SHELL = [
   `./js/services/aiVisionService.js?v=${CACHE_VERSION}`,
   `./js/services/bookLookupService.js?v=${CACHE_VERSION}`,
   `./js/services/gistSyncService.js?v=${CACHE_VERSION}`,
-  `./js/services/excelExportService.js?v=${CACHE_VERSION}`
+  `./js/services/excelExportService.js?v=${CACHE_VERSION}`,
+  `./js/services/statsService.js?v=${CACHE_VERSION}`
 ];
 
 self.addEventListener('install', (event) => {

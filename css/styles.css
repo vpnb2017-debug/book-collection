@@ -578,7 +578,7 @@ button, .file-btn {
 
 .stats-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 16px;
 }
 
@@ -607,6 +607,32 @@ button, .file-btn {
   background: var(--primary);
   border-radius: 999px;
 }
+
+.stats-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+.stats-filters label:not(.checkbox-inline) { display: flex; flex-direction: column; gap: 5px; }
+.stats-filters select { width: 100%; min-width: 0; }
+.stats-filter-options summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stat-note { font-size: 0.72rem; color: var(--text-muted); margin-top: 5px; }
+.stats-filter-bar {
+  width: 100%; padding: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
+  border-radius: 8px;
+}
+.stats-filter-bar:hover, .stats-filter-bar:focus-visible { background: var(--surface-alt); border-color: var(--primary); }
+.stats-bars .row-between { gap: 10px; align-items: start; }
+.stats-bars .row-between span { min-width: 0; overflow-wrap: anywhere; }
+.stats-bars strong { white-space: nowrap; }
+.stats-more summary { cursor: pointer; color: var(--primary); margin: 10px 0; }
+.stats-more .bar-row { margin-bottom: 10px; }
+.stats-recent { display: flex; flex-direction: column; gap: 12px; }
+.stats-recent strong { display: block; overflow-wrap: anywhere; }
+.stats-split .panel { min-width: 0; }
 
 /* Forms & Settings */
 .form-grid {
