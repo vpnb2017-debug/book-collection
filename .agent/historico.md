@@ -1,5 +1,15 @@
 # Histórico de Versões — BookCollection
 
+## v16 (2026-12-14)
+### Novas Funcionalidades
+- A página principal mostra a editora de cada livro junto ao título/autor, nas vistas de grelha e lista.
+
+### Correções
+- Substituído o indicador de estado de leitura pela editora; livros sem essa informação mostram Sem editora.
+
+### Ficheiros Criados / Modificados
+- Modificado: `index.html`, `js/app.js`, `sw.js`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v15 (2026-12-14)
 ### Novas Funcionalidades
 - Seleção de várias fotografias da galeria e adição sucessiva de fotografias da câmara ao mesmo scan.

@@ -10,21 +10,15 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v15';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v15';
-import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v15';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v15';
-import { createCollectionExcel } from './services/excelExportService.js?v=v15';
-import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v15';
-import { sortBooks } from './services/bookSortService.js?v=v15';
+} from './services/dbService.js?v=v16';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v16';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v16';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v16';
+import { createCollectionExcel } from './services/excelExportService.js?v=v16';
+import { buildCollectionStats, filterStatsBooks, statsGroups } from './services/statsService.js?v=v16';
+import { sortBooks } from './services/bookSortService.js?v=v16';
 
-const APP_VERSION = 'v15';
-
-const STATUS_LABELS = {
-  to_read: 'Por ler',
-  reading: 'A ler',
-  read: 'Lido'
-};
+const APP_VERSION = 'v16';
 
 const COVER_COLORS = [
   '#0f766e', '#1e3a8a', '#7c2d12', '#4c1d95', '#881337', '#065f46', '#92400e', '#334155'
@@ -171,7 +165,7 @@ function renderLibrary() {
            <small>${escapeHtml(book.author || 'Autor desconhecido')}</small>
          </div>`;
 
-    const statusBadge = `<span class="badge status-${book.status || 'to_read'}">${STATUS_LABELS[book.status] || 'Por ler'}</span>`;
+    const publisherBadge = `<span class="badge publisher-badge">${escapeHtml(book.publisher?.trim() || 'Sem editora')}</span>`;
     const favBadge = book.favorite ? '<span class="badge fav">★</span>' : '';
     const ratingBadge = book.rating > 0 ? `<span class="badge">${'★'.repeat(book.rating)}</span>` : '';
 
@@ -181,7 +175,7 @@ function renderLibrary() {
         <div class="book-info">
           <div class="book-title">${escapeHtml(book.title)}</div>
           <div class="book-author">${escapeHtml(book.author || 'Autor desconhecido')}</div>
-          <div class="book-badges">${statusBadge}${favBadge}${ratingBadge}</div>
+          <div class="book-badges">${publisherBadge}${favBadge}${ratingBadge}</div>
         </div>
       </article>
     `;
