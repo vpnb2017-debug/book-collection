@@ -81,35 +81,6 @@ export async function enrichBookMetadata({ title, author }) {
   return results[0] || null;
 }
 
-export async function searchBookCovers(query) {
-  const q = query.trim();
-  if (!q) return [];
-  const requests = [
-    { source: 'Google Books', url: `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=12`,
-      read: (data) => (data.items || []).map(normalizeGoogleBook) },
-    { source: 'Open Library', url: `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=12&lang=pt&fields=title,author_name,publisher,first_publish_year,cover_i`,
-      read: (data) => (data.docs || []).map(normalizeOpenLibraryBook) }
-  ];
-  const responses = await Promise.allSettled(requests.map(async ({ source, url, read }) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw new Error(`Pesquisa indisponível: ${source}`);
-    return read(await response.json()).map((book) => ({ ...book, source }));
-  }));
-  if (responses.every((result) => result.status === 'rejected')) {
-    throw new Error('Não foi possível procurar capas. Verifica a ligação e tenta novamente.');
-  }
-  const seen = new Set();
-  return responses.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
-    .filter((book) => {
-      try {
-        const url = new URL(book.coverUrl);
-        if (url.protocol !== 'https:' || url.username || url.password || seen.has(url.href)) return false;
-        seen.add(url.href);
-        return true;
-      } catch { return false; }
-    });
-}
-
 /**
  * Try converting a remote cover URL into a compact Base64 data URL for offline IndexedDB persistence.
  * Returns null if blocked by CORS or network error.

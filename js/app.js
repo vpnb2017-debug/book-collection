@@ -10,12 +10,12 @@ import {
   exportDatabase,
   importDatabase,
   mergeRemoteDatabase
-} from './services/dbService.js?v=v10';
-import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v10';
-import { searchBooks, searchBookCovers, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v10';
-import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v10';
+} from './services/dbService.js?v=v11';
+import { compressImageToBase64, analyzeSpinesImage, resolveGeminiModel } from './services/aiVisionService.js?v=v11';
+import { searchBooks, enrichBookMetadata, fetchCoverAsBase64 } from './services/bookLookupService.js?v=v11';
+import { pushToGist, pullFromGist, mergeLibraryData } from './services/gistSyncService.js?v=v11';
 
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 
 const STATUS_LABELS = {
   to_read: 'Por ler',
@@ -207,7 +207,6 @@ function setModalCoverUrl(value) {
 }
 
 function openBookModal(bookId = null) {
-  closeCoverChooser();
   const form = $('bookForm');
   form.reset();
   $('onlineSearchResults').classList.add('hidden');
@@ -249,109 +248,7 @@ function openBookModal(bookId = null) {
 }
 
 function closeBookModal() {
-  closeCoverChooser();
   $('bookModal').classList.add('hidden');
-}
-
-let coverSearchId = 0;
-let coverSelectionSaving = false;
-
-function closeCoverChooser() {
-  coverSearchId++;
-  coverSelectionSaving = false;
-  $('coverChooser').classList.add('hidden');
-  $('coverSearchResults').innerHTML = '';
-  $('coverSearchStatus').textContent = '';
-  $('btnSearchCovers').disabled = false;
-}
-
-function openCoverChooser() {
-  closeCoverChooser();
-  $('coverChooser').classList.remove('hidden');
-  $('coverSearchQuery').value = [$('bookTitle').value.trim(), $('bookAuthor').value.trim()].filter(Boolean).join(' ')
-    || $('bookIsbn').value.trim();
-  $('coverSearchQuery').focus();
-  void handleCoverSearch();
-}
-
-async function selectBookCover(coverUrl, requestId) {
-  if (requestId !== coverSearchId || coverSelectionSaving) return;
-  coverSelectionSaving = true;
-  const bookId = $('bookId').value;
-  $('coverSearchResults').querySelectorAll('button').forEach((button) => { button.disabled = true; });
-  $('coverSearchStatus').textContent = 'A guardar a capa…';
-  try {
-    if (bookId) {
-      const current = (await getAllBooks()).find((book) => book.id === bookId);
-      if (requestId !== coverSearchId) return;
-      if (!current) throw new Error('Este livro já não está na biblioteca.');
-      await saveBook({ ...current, coverUrl, coverBase64: '' });
-      state.books = await getAllBooks();
-      renderLibrary();
-    }
-    if (requestId !== coverSearchId) return;
-    $('bookCoverUrl').value = coverUrl;
-    setModalCoverUrl(coverUrl);
-    closeCoverChooser();
-    showToast(bookId ? 'Capa guardada! Sincronização automática agendada.' : 'Capa selecionada. Guarda o livro para a guardar na biblioteca.');
-  } catch (error) {
-    if (requestId === coverSearchId) $('coverSearchStatus').textContent = `Não foi possível guardar a capa: ${error.message}`;
-  } finally {
-    if (requestId === coverSearchId) {
-      coverSelectionSaving = false;
-      $('coverSearchResults').querySelectorAll('button').forEach((button) => { button.disabled = button.dataset.loaded !== 'true'; });
-    }
-  }
-}
-
-async function handleCoverSearch() {
-  if (coverSelectionSaving) return;
-  const query = $('coverSearchQuery').value.trim();
-  const requestId = ++coverSearchId;
-  const resultsBox = $('coverSearchResults');
-  resultsBox.innerHTML = '';
-  if (!query) {
-    $('coverSearchStatus').textContent = 'Escreve o título, autor ou ISBN para procurar capas.';
-    return;
-  }
-  $('btnSearchCovers').disabled = true;
-  $('coverSearchStatus').textContent = 'A procurar capas…';
-  try {
-    const covers = await searchBookCovers(query);
-    if (requestId !== coverSearchId) return;
-    if (!covers.length) {
-      $('coverSearchStatus').textContent = 'Não encontrei capas. Experimenta só o título ou pesquisa pelo ISBN.';
-      return;
-    }
-    $('coverSearchStatus').textContent = `${covers.length} capas encontradas. Seleciona a capa do teu livro.`;
-    resultsBox.innerHTML = covers.map((cover, index) => `<button type="button" class="cover-choice" data-index="${index}" disabled aria-label="${escapeHtml(`Escolher capa: ${cover.title}, ${cover.publisher || cover.author || cover.source}`)}">
-      <img src="${escapeHtml(cover.coverUrl)}" alt="${escapeHtml(cover.title)}" loading="lazy" />
-      <strong>${escapeHtml(cover.title)}</strong>
-      <small>${escapeHtml([cover.author, cover.publisher, cover.publishedYear].filter(Boolean).join(' · '))}</small>
-      <small class="muted">${escapeHtml(cover.source)}</small>
-    </button>`).join('');
-    let available = covers.length;
-    resultsBox.querySelectorAll('.cover-choice').forEach((button) => {
-      const image = button.querySelector('img');
-      const loaded = () => {
-        button.dataset.loaded = 'true';
-        button.disabled = coverSelectionSaving;
-      };
-      const failed = () => {
-        if (button.hidden) return;
-        button.hidden = true;
-        if (--available === 0 && requestId === coverSearchId) $('coverSearchStatus').textContent = 'As imagens não estão disponíveis. Experimenta outra pesquisa.';
-      };
-      image.addEventListener('load', loaded);
-      image.addEventListener('error', failed);
-      if (image.complete) { if (image.naturalWidth) loaded(); else failed(); }
-      button.addEventListener('click', () => selectBookCover(covers[Number(button.dataset.index)].coverUrl, requestId));
-    });
-  } catch (error) {
-    if (requestId === coverSearchId) $('coverSearchStatus').textContent = error.message;
-  } finally {
-    if (requestId === coverSearchId) $('btnSearchCovers').disabled = false;
-  }
 }
 
 function handleWookSearch() {
@@ -858,13 +755,7 @@ function bindEvents() {
   $('btnCancelBook').addEventListener('click', closeBookModal);
   $('bookModalBackdrop').addEventListener('click', closeBookModal);
   $('btnOnlineSearch').addEventListener('click', handleOnlineSearch);
-  $('btnChooseCover').addEventListener('click', openCoverChooser);
   $('btnWookSearch').addEventListener('click', handleWookSearch);
-  $('btnSearchCovers').addEventListener('click', handleCoverSearch);
-  $('btnCloseCoverChooser').addEventListener('click', closeCoverChooser);
-  $('coverSearchQuery').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { event.preventDefault(); void handleCoverSearch(); }
-  });
   $('onlineSearchInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

@@ -17,7 +17,7 @@ function client(local = library(), remote = library()) {
     local, remote, writes: [], reads: 0, state: {}, navigator: { onLine: true },
     localStorage: { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) },
     $: (id) => { if (!elements.has(id)) elements.set(id, {}); return elements.get(id); },
-    APP_VERSION: 'v10', Date, Object, JSON, setTimeout, clearTimeout,
+    APP_VERSION: 'v11', Date, Object, JSON, setTimeout, clearTimeout,
     renderShelfSelects() {}, renderLibrary() {}, renderStats() {}, showToast() {},
     async setMeta() {},
     async getAllBooks() { return context.local.books; },

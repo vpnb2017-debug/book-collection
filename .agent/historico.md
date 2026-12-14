@@ -1,5 +1,16 @@
 # Histórico de Versões — BookCollection
 
+## v11 (2026-12-14)
+### Novas Funcionalidades
+- N/A.
+
+### Correções
+- Removida a opção Escolher capa, incluindo a grelha, pesquisa específica de capas, estilos e testes associados.
+- Mantidos o botão Wook, o campo URL da imagem, o carregamento de fotografias e a pesquisa geral de livros.
+
+### Ficheiros Criados / Modificados
+- Modificado: `index.html`, `js/app.js`, `js/services/bookLookupService.js`, `css/styles.css`, `sw.js`, `tests/cover.test.mjs`, `tests/sync.test.mjs`, `.agent/historico.md`
+
 ## v10 (2026-12-14)
 ### Novas Funcionalidades
 - Botão Wook junto à capa do livro abre um novo separador com a pesquisa do título atual do formulário.

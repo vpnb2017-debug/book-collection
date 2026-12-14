@@ -791,40 +791,6 @@ button, .file-btn {
   gap: 8px;
 }
 
-.cover-chooser {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px;
-}
-
-.cover-chooser .inline-add { flex-wrap: wrap; }
-.cover-chooser input { min-width: 120px; }
-.cover-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 12px;
-  max-height: 390px;
-  overflow-y: auto;
-}
-.cover-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
-  background: var(--surface-alt);
-  cursor: pointer;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.cover-choice:hover, .cover-choice:focus-visible { outline: 2px solid var(--primary); }
-.cover-choice img { width: 100%; height: 145px; object-fit: contain; }
-.cover-choice:disabled { cursor: wait; opacity: 0.6; }
-.cover-choice[hidden] { display: none; }
-.cover-choice small { font-size: 0.72rem; }
-
 .modal-footer {
   display: flex;
   gap: 8px;
